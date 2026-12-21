@@ -1,0 +1,19 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+  </Configurations>
+  <Project Path="ClearPath.Desktop/ClearPath.Desktop.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|ARM64" Project="ARM64" />
+  </Project>
+  <Project Path="ClearPath.Desktop.Core/ClearPath.Desktop.Core.csproj">
+    <Platform Project="AnyCPU" />
+  </Project>
+  <Project Path="ClearPath.Desktop.Mac/ClearPath.Desktop.Mac.csproj">
+    <Platform Project="AnyCPU" />
+  </Project>
+  <Project Path="ClearPath.Desktop.Tests/ClearPath.Desktop.Tests.csproj">
+    <Platform Project="AnyCPU" />
+  </Project>
+</Solution>

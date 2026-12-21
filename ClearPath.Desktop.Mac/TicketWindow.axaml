@@ -1,0 +1,111 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClearPath.Desktop.TicketWindow">
+    <Grid x:Name="Root">
+        <!-- The form -->
+        <Grid x:Name="FormPanel" RowDefinitions="*,Auto">
+            <ScrollViewer x:Name="FormScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="24,20,24,20" Spacing="14">
+                    <TextBlock Text="New support ticket" Classes="title" AutomationProperties.HeadingLevel="1" />
+
+                    <StackPanel>
+                        <TextBlock Text="Summary" Classes="label" />
+                        <TextBox x:Name="SummaryBox" MaxLength="100" AutomationProperties.Name="Summary" />
+                        <TextBlock x:Name="SummaryError" Classes="fieldError" />
+                    </StackPanel>
+
+                    <StackPanel>
+                        <TextBlock Text="Details" Classes="label" />
+                        <TextBox x:Name="DescriptionBox" AcceptsReturn="True" TextWrapping="Wrap" Height="132"
+                                 AutomationProperties.Name="Details"
+                                 PlaceholderText="What happened, and what were you doing at the time?" />
+                        <TextBlock x:Name="DescriptionError" Classes="fieldError" />
+                    </StackPanel>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+                        <StackPanel>
+                            <TextBlock Text="Urgency" Classes="label" />
+                            <ComboBox x:Name="UrgencyBox" HorizontalAlignment="Stretch" AutomationProperties.Name="Urgency" />
+                            <TextBlock x:Name="UrgencyError" Classes="fieldError" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="People affected (optional)" Classes="label" />
+                            <TextBox x:Name="UsersAffectedBox" MaxLength="100" AutomationProperties.Name="People affected (optional)" />
+                            <TextBlock x:Name="UsersAffectedError" Classes="fieldError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="16" RowSpacing="14">
+                        <StackPanel>
+                            <TextBlock Text="Your name" Classes="label" />
+                            <TextBox x:Name="NameBox" MaxLength="100" AutomationProperties.Name="Your name" />
+                            <TextBlock x:Name="NameError" Classes="fieldError" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Text="Phone (optional)" Classes="label" />
+                            <TextBox x:Name="PhoneBox" MaxLength="40" AutomationProperties.Name="Phone (optional)" />
+                            <TextBlock x:Name="PhoneError" Classes="fieldError" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1" Grid.ColumnSpan="2">
+                            <TextBlock Text="Email" Classes="label" />
+                            <TextBox x:Name="EmailBox" MaxLength="254" AutomationProperties.Name="Email" />
+                            <TextBlock x:Name="EmailError" Classes="fieldError" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel x:Name="ScreenshotPanel" Spacing="8">
+                        <CheckBox x:Name="ScreenshotCheck" Content="Attach a screenshot of my screen" />
+                        <!-- The labels of these are set in code from TicketForm, shared with the Windows edition. -->
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="RetakeButton" Click="OnRetakeScreenshot" />
+                            <Button x:Name="RecordVideoButton" Click="OnRecordVideo" />
+                        </StackPanel>
+                        <TextBlock x:Name="ScreenshotError" Classes="fieldError" />
+                        <StackPanel x:Name="VideoPanel" Orientation="Horizontal" Spacing="4" IsVisible="False">
+                            <TextBlock x:Name="VideoStatus" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                            <HyperlinkButton x:Name="RemoveVideoButton" Click="OnRemoveVideo" />
+                        </StackPanel>
+                        <TextBlock x:Name="VideoError" Classes="fieldError" />
+                        <!-- The preview comes last, so the buttons above it stay in view without scrolling. -->
+                        <Border x:Name="ScreenshotFrame" IsVisible="False" HorizontalAlignment="Left" CornerRadius="4"
+                                BorderThickness="1" BorderBrush="Gray" ClipToBounds="True">
+                            <Image x:Name="ScreenshotPreview" MaxHeight="150" MaxWidth="420" Stretch="Uniform"
+                                   AutomationProperties.Name="Screenshot that will be attached" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="1" Padding="24,12,24,16" BorderThickness="0,1,0,0" BorderBrush="#66808080">
+                <StackPanel Spacing="12">
+                    <Border x:Name="ErrorBar" Classes="errorBar">
+                        <TextBlock x:Name="ErrorBarText" TextWrapping="Wrap" />
+                    </Border>
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" Width="80" Height="4" MinWidth="0"
+                                     HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Sending" />
+                        <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" />
+                        <Button x:Name="SubmitButton" Grid.Column="2" Content="Send ticket" MinWidth="120" HorizontalContentAlignment="Center"
+                                Classes="accent" Click="OnSubmit" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Shown after the ticket has been accepted -->
+        <StackPanel x:Name="DonePanel" IsVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Spacing="12" Margin="32" MaxWidth="440">
+            <Border x:Name="DoneIcon" Width="56" Height="56" CornerRadius="28" Background="#1F8A4C" HorizontalAlignment="Center">
+                <PathIcon Width="26" Height="26" Foreground="White" Data="M5.8,12.6 L2.2,9 L0.8,10.4 L5.8,15.4 L17.2,4 L15.8,2.6 Z" />
+            </Border>
+            <TextBlock x:Name="DoneTitle" Classes="title" HorizontalAlignment="Center" TextAlignment="Center"
+                       AutomationProperties.HeadingLevel="1" />
+            <TextBlock x:Name="DoneMessage" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8" Margin="0,12,0,0">
+                <Button x:Name="OpenPortalButton" Content="Open ClearPath" MinWidth="130" HorizontalContentAlignment="Center"
+                        Classes="accent" Click="OnOpenPortal" />
+                <Button x:Name="CloseButton" Content="Close" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+publish/
+AppPackages/
+/release/
+*.user
+.vs/
+
+# A real configuration holds a company's enrollment key: never committed. The sample is.
+clearpath.json
+device.dat
+
+# Signing material, should any ever be used
+*.pfx
+*.p12
+*.snk
+*.pem
+*.key
+
+# Editors and agents
+.vscode/
+.idea/
+.claude/
+.DS_Store
+*.log

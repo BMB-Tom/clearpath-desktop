@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClearPath.Desktop.FlyoutWindow"
+        WindowDecorations="None" Topmost="True" ShowInTaskbar="False" CanResize="False" ShowActivated="True"
+        Background="Transparent">
+    <!-- The popup is a sheet of glass with a thin edge. The sheet, its lights, the cards and the colours are built in
+         code from ClearPath.Desktop.Core's Design, which the Windows edition draws from too. -->
+    <Border x:Name="Chrome" BorderThickness="1" ClipToBounds="True">
+        <Panel>
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="Body" />
+            </ScrollViewer>
+        </Panel>
+    </Border>
+</Window>

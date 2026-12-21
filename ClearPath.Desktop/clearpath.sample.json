@@ -1,0 +1,36 @@
+{
+  // Copy to clearpath.json (beside ClearPath.exe, or in %ProgramData%\ClearPath) and fill in the first two values:
+  // the address of your ClearPath portal, and the enrollment key that portal gave the company.
+  "serverUrl": "http://localhost:5284",
+  "enrollmentKey": "cp_put-the-company-enrollment-key-here",
+
+  "appName": "BMB Solutions ClearPath",
+  "publisher": "BMB Solutions",
+  "hoverText": "BMB Support",
+  "hoverFailedText": "BMB Support - Agent Failed - Please submit a support request to repair.",
+  "hoverUnknownText": "BMB Support",
+  "monitorNableAgent": true,
+  "preventMultipleInstances": true,
+
+  "width": 350,
+  "headerText": "BMB Solutions",
+  "subHeaderText": "Support Information",
+  "customHeaderText": "Phone: 631-343-7000",
+  "customMessageText": "Email: Help@bmbsolutions.com",
+  "includeEnvInfo": true,
+
+  "items": [
+    { "type": "NewTicket", "text": "Create Support Ticket" },
+    { "type": "OpenPortal", "text": "Open ClearPath Portal" },
+    { "type": "Separator" },
+    {
+      "type": "MailLink",
+      "text": "Email Support Request",
+      "mailTo": "help@bmbsolutions.com",
+      "mailSubject": "Support Request - Computer: %COMPUTERNAME% - <Enter Ticket Summary>",
+      "mailMessage": "Please provide as much detail in your support request as possible to improve your response time.\n\nWhen issue started:\nNumber of users affected:\nUrgency:\nCall back number:\nDescription of issue:\n"
+    },
+    { "type": "Separator" },
+    { "type": "WebLink", "text": "Enter Remote Session PIN", "url": "https://startcontrol.com/pin.php" }
+  ]
+}

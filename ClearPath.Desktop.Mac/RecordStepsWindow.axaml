@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClearPath.Desktop.RecordStepsWindow"
+        Topmost="True" CanMinimize="False">
+    <Grid x:Name="Root" Margin="20,16,20,16" RowDefinitions="*,Auto" RowSpacing="12">
+        <StackPanel Spacing="6">
+            <TextBlock x:Name="Heading" Classes="subtitle" AutomationProperties.HeadingLevel="1" />
+            <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" Width="80" Height="4" MinWidth="0"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Saving the recording" />
+            <Button x:Name="CancelButton" Grid.Column="1" Content="Cancel" MinWidth="88" HorizontalContentAlignment="Center" Click="OnCancel" />
+            <Button x:Name="ActionButton" Grid.Column="2" MinWidth="88" HorizontalContentAlignment="Center"
+                    Classes="accent" Click="OnAction" />
+        </Grid>
+    </Grid>
+</Window>

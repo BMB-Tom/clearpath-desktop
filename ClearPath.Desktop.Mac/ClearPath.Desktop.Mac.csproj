@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The macOS edition of the ClearPath desktop app. It has the same features as the Windows edition
+    (..\ClearPath.Desktop, WinUI 3) and shares ClearPath.Desktop.Core with it; only the windows are drawn differently,
+    with Avalonia. It also starts on Windows, which is how its windows are checked on a PC that has no Mac beside it.
+    Build a Mac package with ..\tools\package-mac.ps1.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ClearPath.Desktop</RootNamespace>
+    <AssemblyName>ClearPath</AssemblyName>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64</RuntimeIdentifiers>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\ClearPath.Desktop\Assets\clearpath.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The same culture-independent behaviour on every Mac, and a smaller package. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- AVLN3001: the windows are only ever made in code, with what they need passed in, so none has a public constructor. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClearPath.Desktop.Core\ClearPath.Desktop.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\*.png" />
+    <!-- The same sample configuration as the Windows edition: one file, so the two cannot differ. -->
+    <None Include="..\ClearPath.Desktop\clearpath.sample.json" Link="clearpath.sample.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Assets\ClearPath.icns" CopyToOutputDirectory="Never" />
+    <None Include="Info.plist" CopyToOutputDirectory="Never" />
+    <InternalsVisibleTo Include="ClearPath.Desktop.Tests" />
+  </ItemGroup>
+
+  <!--
+    A Mac application is a folder, ClearPath.app. Publishing for macOS (-r osx-arm64 or -r osx-x64) builds it beside
+    the publish folder:
+
+      ClearPath.app/Contents/Info.plist                 what macOS reads about the app (no Dock icon: LSUIElement)
+      ClearPath.app/Contents/MacOS/ClearPath            the program, and everything published with it
+      ClearPath.app/Contents/Resources/ClearPath.icns   its icon
+
+    Built on Windows, the files carry no Unix permissions. tools\package-mac.ps1 sets them when it writes the archive.
+  -->
+  <Target Name="AssembleMacBundle" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('osx'))">
+    <PropertyGroup>
+      <MacBundleDir>$([System.IO.Path]::GetFullPath('$(PublishDir)..'))/ClearPath.app/</MacBundleDir>
+      <MacInfoPlist>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/Info.plist').Replace('{VERSION}', '$(Version)'))</MacInfoPlist>
+    </PropertyGroup>
+    <ItemGroup>
+      <MacPublished Include="$(PublishDir)**/*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(MacBundleDir)" />
+    <Copy SourceFiles="@(MacPublished)" DestinationFiles="@(MacPublished->'$(MacBundleDir)Contents/MacOS/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/Assets/ClearPath.icns" DestinationFolder="$(MacBundleDir)Contents/Resources" />
+    <WriteLinesToFile File="$(MacBundleDir)Contents/Info.plist" Lines="$(MacInfoPlist)" Overwrite="true" />
+    <Message Importance="high" Text="ClearPath.app -> $(MacBundleDir)" />
+  </Target>
+
+</Project>

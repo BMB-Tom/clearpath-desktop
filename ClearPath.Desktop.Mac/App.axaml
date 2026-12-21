@@ -1,0 +1,115 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="ClearPath.Desktop.App"
+             Name="ClearPath"
+             RequestedThemeVariant="Default">
+    <!-- No look is asked for here, so the app follows the system's dark or light setting; every window is a sheet of
+         glass in that look (see Glass.cs and ClearPath.Desktop.Core's Design). -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- Fields and plain buttons are glass too: a faint fill and a thin edge, as the cards are, in place
+                     of the theme's solid fills and strong outlines. On dark glass they are drawn in white. -->
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#17FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#4D000000" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#24FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#3DFFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#17FFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#24FFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#3DFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#14FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1FFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0DFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#1AFFFFFF" />
+                    <SolidColorBrush x:Key="ErrorText" Color="#FB7185" />
+                    <SolidColorBrush x:Key="ErrorBarFill" Color="#29FB7185" />
+                    <SolidColorBrush x:Key="ErrorBarEdge" Color="#99FB7185" />
+                </ResourceDictionary>
+                <!-- On light glass: frosted white fills, edges in the dark ink, and a red deep enough to read. -->
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="TextControlBackground" Color="#99FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#B8FFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#EBFFFFFF" />
+                    <SolidColorBrush x:Key="TextControlBorderBrush" Color="#2916141F" />
+                    <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="#4D16141F" />
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="#99FFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#B8FFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#2916141F" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver" Color="#4D16141F" />
+                    <SolidColorBrush x:Key="ButtonBackground" Color="#99FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#CCFFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#66FFFFFF" />
+                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#2416141F" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#2416141F" />
+                    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#2416141F" />
+                    <SolidColorBrush x:Key="ErrorText" Color="#BE123C" />
+                    <SolidColorBrush x:Key="ErrorBarFill" Color="#1FBE123C" />
+                    <SolidColorBrush x:Key="ErrorBarEdge" Color="#99BE123C" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <!-- The design's one warm accent (Design.Coral), in place of the system's, so the main button, a focused
+                 field and a ticked box are coral everywhere, with the design's dark text on it. -->
+            <Color x:Key="SystemAccentColor">#F0764F</Color>
+            <Color x:Key="SystemAccentColorLight1">#FF8A65</Color>
+            <Color x:Key="SystemAccentColorLight2">#FF8A65</Color>
+            <Color x:Key="SystemAccentColorLight3">#FFAB91</Color>
+            <Color x:Key="SystemAccentColorDark1">#C2491F</Color>
+            <Color x:Key="SystemAccentColorDark2">#A93F1A</Color>
+            <Color x:Key="SystemAccentColorDark3">#8F3516</Color>
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#1B1320" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#1B1320" />
+            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#1B1320" />
+            <!-- Generous rounding on fields and buttons (Design.ControlRadius) and on menus and tips. -->
+            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+            <Thickness x:Key="ButtonBorderThemeThickness">1</Thickness>
+        </ResourceDictionary>
+    </Application.Resources>
+    <Application.Styles>
+        <FluentTheme />
+        <!-- The few looks every window shares. -->
+        <Style Selector="TextBlock.title">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.subtitle">
+            <Setter Property="FontSize" Value="18" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+        <Style Selector="TextBlock.secondary">
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.fieldError">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.errorBar">
+            <Setter Property="Background" Value="{DynamicResource ErrorBarFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBarEdge}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="Border.divider">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="Gray" />
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+    </Application.Styles>
+</Application>

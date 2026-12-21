@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClearPath.Desktop.RecordVideoWindow"
+        Topmost="True" CanMinimize="False">
+    <!-- Every label here is set in code from VideoForm, so the Windows edition shows the same words. -->
+    <Grid x:Name="Root" Margin="20,16,20,16" RowDefinitions="*,Auto" RowSpacing="12">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock x:Name="Heading" Classes="subtitle" AutomationProperties.HeadingLevel="1" />
+                <TextBlock x:Name="Elapsed" Grid.Column="1" Classes="subtitle" Foreground="{DynamicResource ErrorText}" />
+            </Grid>
+            <TextBlock x:Name="Status" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" Width="80" Height="4" MinWidth="0"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <Button x:Name="CancelButton" Grid.Column="1" MinWidth="88" HorizontalContentAlignment="Center" Click="OnCancel" />
+            <Button x:Name="StopButton" Grid.Column="2" MinWidth="88" HorizontalContentAlignment="Center"
+                    Classes="accent" Click="OnStop" />
+        </Grid>
+    </Grid>
+</Window>

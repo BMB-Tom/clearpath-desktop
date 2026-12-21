@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Shared by the Windows app (WinUI 3) and the macOS app (Avalonia), so it targets plain .NET. Anything that only
+         exists on one system sits behind an OperatingSystem check and a SupportedOSPlatform attribute. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>ClearPath.Desktop.Core</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.16" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClearPath.Desktop.Tests" />
+    <InternalsVisibleTo Include="ClearPath" />
+  </ItemGroup>
+
+</Project>

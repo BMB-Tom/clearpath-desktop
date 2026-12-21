@@ -1,0 +1,105 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!--
+    ClearPath for every user of a computer, as a Windows Installer package. It does what tools\Install-ClearPath.ps1
+    does, in the same places, so either one can update a computer the other set up:
+
+      files       Program Files\ClearPath
+      key         ProgramData\ClearPath\clearpath.json   (written by ClearPath.exe itself)
+      start-up    HKLM\Software\Microsoft\Windows\CurrentVersion\Run, value ClearPath
+      shortcut    Start menu, ClearPath
+
+    The package is the same for every company, so it holds no enrollment key. The key comes from one of two places:
+
+      msiexec /i ClearPath-x64.msi /qn ENROLLMENTKEY=cp_xxxxxxxx        a property, for a script or the RMM
+      ClearPath-Company-Name.cp_xxxxxxxx.msi                           the file's own name, as the portal saves it
+
+    With neither, an update keeps the key that is installed and a new computer asks for it when ClearPath first
+    starts. SERVERURL=https://... overrides the portal address the package was built with.
+  -->
+  <Package Name="ClearPath" Manufacturer="BMB Solutions" Version="$(var.ProductVersion)" Scope="perMachine"
+           UpgradeCode="6C0E3B52-7C1E-4F0B-9E64-3B1D2C8F5A71" InstallerVersion="500" Compressed="yes">
+
+    <SummaryInformation Description="ClearPath support app" />
+
+    <!-- Every build replaces the one before it, also when the version number has not moved. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of ClearPath is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ClearPathIcon" SourceFile="..\ClearPath.Desktop\Assets\clearpath.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ClearPathIcon" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- Files left by the install script count as changed by hand; this replaces them all the same. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+    <!-- Kept out of the installer's log. -->
+    <Property Id="ENROLLMENTKEY" Hidden="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="ClearPath" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="ClearPath" Title="ClearPath" Level="1">
+      <ComponentGroupRef Id="Application" />
+    </Feature>
+
+    <ComponentGroup Id="Application" Directory="INSTALLFOLDER">
+      <Files Include="$(var.SourceDir)\**">
+        <Exclude Files="$(var.SourceDir)\ClearPath.exe" />
+      </Files>
+      <Component Id="Program">
+        <File Id="ClearPathExe" Source="$(var.SourceDir)\ClearPath.exe" KeyPath="yes">
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="ClearPath" Arguments="--show-popup"
+                    WorkingDirectory="INSTALLFOLDER" Description="ClearPath support" Advertise="no" />
+        </File>
+        <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="ClearPath" Type="string"
+                       Value="&quot;[INSTALLFOLDER]ClearPath.exe&quot;" />
+      </Component>
+    </ComponentGroup>
+
+    <!--
+      ClearPath runs all day in the notification area, so its files are in use. The copy in this folder is stopped
+      first: once as the person installing, before Windows would ask them to close it, and once as the system, which
+      can also stop it for other people who are signed in.
+      "exit 0" because finding nothing to stop is not a failure, and PowerShell would otherwise report one.
+    -->
+    <SetProperty Id="WixQuietExecCmdLine" Before="StopClearPathNow" Sequence="execute"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;Get-Process ClearPath -ErrorAction SilentlyContinue | Where-Object Path -like '[INSTALLFOLDER]*' | Stop-Process -Force; exit 0&quot;" />
+    <CustomAction Id="StopClearPathNow" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="immediate" Return="ignore" />
+    <SetProperty Id="StopClearPath" Before="StopClearPath" Sequence="execute"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;Get-Process ClearPath -ErrorAction SilentlyContinue | Where-Object Path -like '[INSTALLFOLDER]*' | Stop-Process -Force; exit 0&quot;" />
+    <CustomAction Id="StopClearPath" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <!-- The key is saved by the program itself, as the install script does it, so the shipped menu and branding are kept. -->
+    <CustomAction Id="SaveGivenKey" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes"
+                  ExeCommand="&quot;[INSTALLFOLDER]ClearPath.exe&quot; --set-enrollment-key &quot;[ENROLLMENTKEY]&quot; --server-url &quot;[SERVERURL]&quot;" />
+    <CustomAction Id="SaveKeyFromFileName" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check" HideTarget="yes"
+                  ExeCommand="&quot;[INSTALLFOLDER]ClearPath.exe&quot; --set-enrollment-key-from &quot;[OriginalDatabase]&quot; --server-url &quot;[SERVERURL]&quot;" />
+
+    <!-- Removing ClearPath removes its key too, as the install script's -Uninstall does. An update keeps it. -->
+    <SetProperty Id="RemoveSettings" Before="RemoveSettings" Sequence="execute"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /c rd /s /q &quot;[CommonAppDataFolder]ClearPath&quot;" />
+    <CustomAction Id="RemoveSettings" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <!--
+      The installer runs as an administrator or, from the RMM, as the system account: never as the person at the
+      desk. The program starts itself in the session of everyone who is signed in, as them (see SignedInStart).
+      NOLAUNCH=1 leaves it out.
+    -->
+    <CustomAction Id="StartClearPath" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]ClearPath.exe&quot; --start-for-signed-in-users" />
+
+    <InstallExecuteSequence>
+      <Custom Action="StopClearPathNow" Before="InstallValidate" />
+      <Custom Action="StopClearPath" After="InstallInitialize" />
+      <Custom Action="RemoveSettings" Before="RemoveFiles" Condition="(REMOVE=&quot;ALL&quot;) AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="SaveGivenKey" After="InstallFiles" Condition="ENROLLMENTKEY AND NOT (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="SaveKeyFromFileName" After="SaveGivenKey" Condition="NOT ENROLLMENTKEY AND NOT (REMOVE=&quot;ALL&quot;)" />
+      <Custom Action="StartClearPath" Before="InstallFinalize" Condition="NOT (REMOVE=&quot;ALL&quot;) AND NOT NOLAUNCH" />
+    </InstallExecuteSequence>
+
+  </Package>
+</Wix>

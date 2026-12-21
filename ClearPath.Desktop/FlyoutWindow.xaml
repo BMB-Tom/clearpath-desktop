@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ClearPath.Desktop.FlyoutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The popup is a sheet of glass (the window's backdrop) with a thin edge. Its lights, cards and colours are
+         built in code from ClearPath.Desktop.Core's Design, which the macOS edition draws from too. -->
+    <Border x:Name="Chrome" KeyboardAcceleratorPlacementMode="Hidden" BorderThickness="1">
+        <Grid>
+            <ScrollViewer HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="Body" />
+            </ScrollViewer>
+        </Grid>
+    </Border>
+</Window>

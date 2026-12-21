@@ -1,0 +1,26 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClearPath.Desktop.SetupWindow">
+    <Grid x:Name="Root" Margin="24,20,24,16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="14">
+        <TextBlock x:Name="Heading" Classes="title" AutomationProperties.HeadingLevel="1" />
+        <TextBlock x:Name="Explanation" Grid.Row="1" Classes="secondary" />
+        <StackPanel Grid.Row="2">
+            <TextBlock Text="Enrollment key" Classes="label" />
+            <TextBox x:Name="KeyBox" MaxLength="200" AutomationProperties.Name="Enrollment key" />
+        </StackPanel>
+        <StackPanel x:Name="ServerPanel" Grid.Row="3" IsVisible="False">
+            <TextBlock Text="Portal address" Classes="label" />
+            <TextBox x:Name="ServerBox" MaxLength="200" PlaceholderText="https://" AutomationProperties.Name="Portal address" />
+        </StackPanel>
+        <Border x:Name="ErrorBar" Grid.Row="4" Classes="errorBar" VerticalAlignment="Top">
+            <TextBlock x:Name="ErrorBarText" TextWrapping="Wrap" />
+        </Border>
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" Width="80" Height="4" MinWidth="0"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Checking the key" />
+            <Button Grid.Column="1" Content="Cancel" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" />
+            <Button x:Name="SetUpButton" Grid.Column="2" Content="Set up" MinWidth="96" HorizontalContentAlignment="Center"
+                    Classes="accent" Click="OnSetUp" />
+        </Grid>
+    </Grid>
+</Window>

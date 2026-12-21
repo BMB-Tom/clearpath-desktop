@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No theme is asked for here, so the app follows Windows' dark or light setting; every window is a sheet of glass in
+     that look (see Glass.cs and ClearPath.Desktop.Core's Design). -->
+<Application
+    x:Class="ClearPath.Desktop.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The design's one warm accent (Design.Coral), in place of the colour chosen in Windows' settings, so
+                 the main button, a focused field and a ticked box are coral everywhere. The dark theme draws with the
+                 "Light" steps and dark text on them; the light theme with the "Dark" steps and white text, so
+                 those are deep enough for white to be read on. -->
+            <Color x:Key="SystemAccentColor">#F0764F</Color>
+            <Color x:Key="SystemAccentColorLight1">#FF8A65</Color>
+            <Color x:Key="SystemAccentColorLight2">#FF8A65</Color>
+            <Color x:Key="SystemAccentColorLight3">#FFAB91</Color>
+            <Color x:Key="SystemAccentColorDark1">#C2491F</Color>
+            <Color x:Key="SystemAccentColorDark2">#A93F1A</Color>
+            <Color x:Key="SystemAccentColorDark3">#8F3516</Color>
+
+            <!-- Generous rounding on fields and buttons (Design.ControlRadius) and on menus and tips. -->
+            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <CornerRadius x:Key="OverlayCornerRadius">10</CornerRadius>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

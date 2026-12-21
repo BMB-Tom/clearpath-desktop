@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClearPath.Desktop.MessageWindow">
+    <Grid x:Name="Root" Margin="24,20,24,16" RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" RowSpacing="14">
+        <TextBlock x:Name="Heading" Classes="title" AutomationProperties.HeadingLevel="1" />
+        <StackPanel Grid.Row="1">
+            <TextBlock Text="Subject" Classes="label" />
+            <TextBox x:Name="SubjectBox" MaxLength="200" AutomationProperties.Name="Subject" />
+        </StackPanel>
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+            <TextBlock Text="Message" Classes="label" />
+            <TextBox x:Name="BodyBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                     AutomationProperties.Name="Message" />
+        </Grid>
+        <TextBlock x:Name="AttachmentNote" Grid.Row="3" IsVisible="False" Classes="secondary" />
+        <Border x:Name="ErrorBar" Grid.Row="4" Classes="errorBar">
+            <TextBlock x:Name="ErrorBarText" TextWrapping="Wrap" />
+        </Border>
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" IsVisible="False" Width="80" Height="4" MinWidth="0"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.Name="Sending" />
+            <Button Grid.Column="1" Content="Cancel" MinWidth="96" HorizontalContentAlignment="Center" Click="OnCancel" />
+            <Button x:Name="SendButton" Grid.Column="2" Content="Send" MinWidth="96" HorizontalContentAlignment="Center"
+                    Classes="accent" Click="OnSend" />
+        </Grid>
+    </Grid>
+</Window>
