@@ -1,7 +1,7 @@
 <Project>
   <!-- One version for both editions of the desktop app, so the Windows and macOS builds are always numbered alike. -->
   <PropertyGroup>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>ClearPath</Product>
     <Company>BMB Solutions</Company>
   </PropertyGroup>

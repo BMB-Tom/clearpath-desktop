@@ -84,6 +84,14 @@ ClearPath is installed for every user of a computer, by an administrator or by t
 
 Run again, each of them updates the app and keeps the key that is installed.
 
+A computer that has the N-able (N-central) agent can be installed without a key: `Install-ClearPath.ps1
+-UseNableAgent`, `install-clearpath.sh --use-nable-agent`, or the MSI under its plain name. The app then reads the
+agent's appliance and customer numbers from the agent's own configuration file and sends them to the portal with the
+computer's name. The portal decides, by asking the RMM server itself, whether that computer belongs to one of its
+companies. The app holds no address or sign-in for the RMM server. A computer the portal does not recognize asks for
+an enrollment key in the usual window. On macOS this is untested, and the name of the customer setting in the
+agent's file is a guess.
+
 ## Updates
 
 The app looks for a newer version shortly after it starts and a few times a day after that. It reads

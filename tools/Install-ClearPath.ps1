@@ -16,6 +16,10 @@
   The enrollment key ties the computer to one company. A script passes it with -EnrollmentKey. Run by hand without
   one, this asks for it. An update keeps the key that is already installed.
 
+  With -UseNableAgent no key is needed: ClearPath asks the portal to recognize the computer by its N-able agent,
+  which works for a company whose N-central customer ID has been entered in the portal. A computer the portal does
+  not recognize asks the person for the key when ClearPath starts.
+
   BMB staff get a copy of this with the company's key filled in from the portal: Companies > Enrollment keys >
   Install.
 
@@ -25,11 +29,14 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File Install-ClearPath.ps1 -EnrollmentKey cp_xxxxxxxx
   powershell -ExecutionPolicy Bypass -File Install-ClearPath.ps1
+  powershell -ExecutionPolicy Bypass -File Install-ClearPath.ps1 -UseNableAgent
   powershell -ExecutionPolicy Bypass -File Install-ClearPath.ps1 -Uninstall
 #>
 [CmdletBinding()]
 param(
   [string]$EnrollmentKey,
+  # Install without a key: the computer is recognized through its N-able agent.
+  [switch]$UseNableAgent,
   # The ClearPath portal. The package is downloaded from here and the program sends its tickets here.
   [string]$ServerUrl = 'https://portal.bmbsolutions.com',
   # A folder or .zip that holds the program, instead of downloading it.
@@ -116,14 +123,20 @@ if (-not $EnrollmentKey -and (Test-Path $config)) {
   try { $EnrollmentKey = "$((Get-Content -LiteralPath $config -Raw | ConvertFrom-Json).enrollmentKey)".Trim() } catch { $EnrollmentKey = '' }
   if ($EnrollmentKey) { Write-Host 'Keeping the enrollment key that is already installed.' }
 }
-if (-not $EnrollmentKey) {
+if (-not $EnrollmentKey -and -not $UseNableAgent) {
   # A person is asked. The RMM is not: it has to pass the key.
   if ($personPresent) {
     try { $EnrollmentKey = "$(Read-Host 'Enrollment key for this company')".Trim() } catch { $EnrollmentKey = '' }
   }
 }
-if (-not $EnrollmentKey) { Stop-WithMessage 'No enrollment key was given. Pass -EnrollmentKey.' 2 }
-if ($EnrollmentKey -notmatch '^[A-Za-z0-9_-]{8,200}$') { Stop-WithMessage 'That does not look like an enrollment key.' 2 }
+if (-not $EnrollmentKey -and -not $UseNableAgent) { Stop-WithMessage 'No enrollment key was given. Pass -EnrollmentKey.' 2 }
+if ($EnrollmentKey -and $EnrollmentKey -notmatch '^[A-Za-z0-9_-]{8,200}$') { Stop-WithMessage 'That does not look like an enrollment key.' 2 }
+if (-not $EnrollmentKey) {
+  Write-Host 'No enrollment key: ClearPath will ask the portal to recognize this computer by its N-able agent.'
+  if (-not (Get-Service -Name 'Windows Agent Service' -ErrorAction SilentlyContinue)) {
+    Write-Host 'No N-able agent was found on this computer, so ClearPath will ask for an enrollment key when it starts.'
+  }
+}
 
 # --- The package ---
 
@@ -163,6 +176,8 @@ try {
 
   # The program writes its own configuration, so the menu and branding shipped in the package are kept.
   $arguments = @('--set-enrollment-key', $EnrollmentKey, '--server-url', $ServerUrl, '--out', "`"$config`"")
+  # Without a key only the portal's address is saved.
+  if (-not $EnrollmentKey) { $arguments = @('--set-server-url', $ServerUrl, '--out', "`"$config`"") }
   $saved = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
   if ($saved.ExitCode -ne 0) { Stop-WithMessage "The enrollment key could not be saved (ClearPath.exe exited with $($saved.ExitCode))." 4 }
 

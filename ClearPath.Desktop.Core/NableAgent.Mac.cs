@@ -53,14 +53,16 @@ public static partial class NableAgent
         internal static NableAgentInfo Read(string root, Func<bool>? isRunning = null)
         {
             var applianceId = "";
+            var customerId = "";
             var server = "";
             foreach (var folder in ConfigFolders.Select(folder => InRoot(root, folder)).Where(Directory.Exists))
             {
                 if (applianceId.Length == 0) applianceId = ReadSetting(folder, "ApplianceID", key => key.Equals("applianceid", StringComparison.OrdinalIgnoreCase));
+                if (customerId.Length == 0) customerId = ReadSetting(folder, "CustomerID", key => key.Equals("customerid", StringComparison.OrdinalIgnoreCase));
                 // The server's key has had more than one name (server, serverip, server_ro); the first that names a host is taken.
                 if (server.Length == 0) server = ReadSetting(folder, "ServerIP", key => key.StartsWith("server", StringComparison.OrdinalIgnoreCase) && !key.Contains("port", StringComparison.OrdinalIgnoreCase));
             }
-            return new NableAgentInfo(ReadStatus(root, isRunning ?? IsRunning), applianceId, server);
+            return new NableAgentInfo(ReadStatus(root, isRunning ?? IsRunning), applianceId, server, customerId);
         }
 
         internal static AgentStatus ReadStatus(string root, Func<bool> isRunning)

@@ -39,6 +39,8 @@ Every change to the Windows app is made to the macOS app as well, and the revers
 - `Install-ClearPath.ps1` runs under Windows PowerShell 5.1 from an RMM: plain ASCII, CRLF line endings.
 - `install-clearpath.sh` runs under the bash that ships with macOS (3.2): plain ASCII, LF line endings.
 - WiX stays at version 5.
+- An install without a key (`-UseNableAgent` / `--use-nable-agent`) saves only the portal's address. Whether the
+  computer is then accepted is the portal's decision; the app only reports what the N-able agent's file says.
 
 ## Working here
 

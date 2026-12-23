@@ -15,7 +15,7 @@ namespace ClearPath.Desktop.Core;
 public static partial class CommandLine
 {
     private static readonly string[] Modes =
-        ["--import-tray-xml", "--set-enrollment-key", "--set-enrollment-key-from", "--start-for-signed-in-users", "--start-detached", "--selftest", "--register-startup", "--unregister-startup", "--help", "/?"];
+        ["--import-tray-xml", "--set-enrollment-key", "--set-enrollment-key-from", "--set-server-url", "--start-for-signed-in-users", "--start-detached", "--selftest", "--register-startup", "--unregister-startup", "--help", "/?"];
 
     public static bool Has(string[] args, string name) => args.Any(arg => string.Equals(arg, name, StringComparison.OrdinalIgnoreCase));
 
@@ -36,6 +36,7 @@ public static partial class CommandLine
         {
             if (Has(args, "--import-tray-xml")) return ImportTrayXml(applicationFolder, Option("--import-tray-xml"), Option("--out"), Option("--server-url"), Option("--enrollment-key"));
             if (Has(args, "--set-enrollment-key-from")) return SetEnrollmentKeyFrom(applicationFolder, Option("--set-enrollment-key-from"), Option("--server-url"), Option("--out"));
+            if (Has(args, "--set-server-url")) return SetServerUrl(applicationFolder, Option("--set-server-url"), Option("--out"));
             if (Has(args, "--set-enrollment-key")) return SetEnrollmentKey(applicationFolder, Option("--set-enrollment-key"), Option("--server-url"), Option("--out"));
             if (Has(args, "--start-for-signed-in-users")) return SignedInStart.StartForSignedInUsers(applicationFolder);
             if (Has(args, "--start-detached")) return SignedInStart.StartDetached(applicationFolder);
@@ -65,6 +66,9 @@ public static partial class CommandLine
                                      save this company's enrollment key for every user of this computer
               --set-enrollment-key-from <installer file> [--server-url <url>] [--out <clearpath.json>]
                                      the same, with the key read from the installer's file name
+              --set-server-url <url> [--out <clearpath.json>]
+                                     for an install without a key: save the portal's address and keep any key
+                                     already installed; the computer is then recognized through its N-able agent
               --start-for-signed-in-users
                                      for an installer: start ClearPath for the people who are signed in
               --selftest [--create-ticket]
@@ -118,6 +122,36 @@ public static partial class CommandLine
     }
 
     /// <summary>
+    /// What an install without an enrollment key calls: the portal's address is saved for every user of the computer
+    /// and nothing else changes. The program then asks the portal to recognize the computer by its N-able agent, and
+    /// asks the person for a key only if that is refused.
+    /// </summary>
+    private static int SetServerUrl(string applicationFolder, string? serverUrl, string? destination)
+    {
+        if (string.IsNullOrWhiteSpace(serverUrl) || serverUrl.StartsWith("--", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("Give the portal's address.");
+            return 2;
+        }
+        try
+        {
+            var written = AppConfig.SaveConnection(applicationFolder, enrollmentKey: null, serverUrl, destination);
+            Console.WriteLine($"Wrote {written}");
+            return 0;
+        }
+        catch (InvalidDataException exception)
+        {
+            Console.Error.WriteLine(exception.Message);
+            return 2;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Access denied. {Platform.AdminHint}");
+            return 5;
+        }
+    }
+
+    /// <summary>
     /// What the MSI calls when it was not given a key outright. The portal hands staff the installer under a name
     /// that carries the company's key ("ClearPath-Northwind-Dental.cp_….msi"), because the file itself is the same
     /// for every company and cannot hold one. A name with no key in it changes nothing: an update keeps the key
@@ -159,13 +193,13 @@ public static partial class CommandLine
         Console.WriteLine($"Computer:      {info.ComputerName}  ({info.OsVersion})");
         Console.WriteLine($"User:          {info.UserName}");
         Console.WriteLine($"Addresses:     {string.Join(", ", info.IPv4Addresses)}");
-        Console.WriteLine($"N-able agent:  {agent.Status}{(agent.ApplianceId.Length > 0 ? $" (device {agent.ApplianceId})" : "")}");
+        Console.WriteLine($"N-able agent:  {agent.Status}{(agent.ApplianceId.Length > 0 ? $" (device {agent.ApplianceId}{(agent.CustomerId.Length > 0 ? $", customer {agent.CustomerId}" : "")})" : "")}");
         Console.WriteLine($"{Platform.RecorderName} available: {ProblemStepsRecorder.IsAvailable}");
 
         using var client = new ClearPathClient(config);
         if (!client.IsConfigured)
         {
-            Console.WriteLine("ClearPath:     not set up (serverUrl and an enrollment key are required)");
+            Console.WriteLine("ClearPath:     not set up (serverUrl is required, and an enrollment key or an N-able agent the portal recognizes)");
             return 3;
         }
         var portal = client.GetPortalInfoAsync().GetAwaiter().GetResult();

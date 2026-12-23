@@ -90,11 +90,11 @@ public partial class App : Application, IAppShell
             };
         }
 
-        // Windows are opened once the app is running, not while it is still starting.
-        var startAction = session.StartActionFor(args);
-        Dispatcher.UIThread.Post(() =>
+        // Windows are opened once the app is running, not while it is still starting. A computer that is recognized
+        // by its N-able agent is asked about first.
+        Dispatcher.UIThread.Post(async () =>
         {
-            switch (startAction)
+            switch (await session.StartActionAsync(args))
             {
                 case StartAction.Setup: ShowSetup(); break;
                 case StartAction.Ticket: HandleItem(AppSession.NewTicketItem()); break;

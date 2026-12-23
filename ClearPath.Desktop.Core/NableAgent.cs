@@ -12,7 +12,11 @@ public enum AgentStatus
     Unknown,
 }
 
-public sealed record NableAgentInfo(AgentStatus Status, string ApplianceId, string ServerAddress);
+/// <param name="CustomerId">
+/// The customer (or site) number the agent was installed for. With the appliance number it lets a computer that has
+/// no enrollment key ask the portal to recognize it; see <see cref="ClearPathClient.CanEnrollThroughAgent"/>.
+/// </param>
+public sealed record NableAgentInfo(AgentStatus Status, string ApplianceId, string ServerAddress, string CustomerId = "");
 
 /// <summary>
 /// Reads the state of the N-able (N-central) agent on this computer.
@@ -65,7 +69,8 @@ public static partial class NableAgent
             return new NableAgentInfo(
                 Status: ReadStatus(),
                 ApplianceId: folder is null ? "" : ReadXmlElement(Path.Combine(folder, "config", "ApplianceConfig.xml"), "ApplianceID"),
-                ServerAddress: folder is null ? "" : ReadXmlElement(Path.Combine(folder, "config", "ServerConfig.xml"), "ServerIP"));
+                ServerAddress: folder is null ? "" : ReadXmlElement(Path.Combine(folder, "config", "ServerConfig.xml"), "ServerIP"),
+                CustomerId: folder is null ? "" : ReadXmlElement(Path.Combine(folder, "config", "ApplianceConfig.xml"), "CustomerID"));
         }
 
         public static AgentStatus ReadStatus()

@@ -73,7 +73,13 @@ public partial class App : Application, IAppShell
             statusTimer.Start();
         }
 
-        switch (session.StartActionFor(args))
+        RunStartAction();
+    }
+
+    /// <summary>Opens what the start calls for. A computer that is recognized by its N-able agent is asked about first.</summary>
+    private async void RunStartAction()
+    {
+        switch (await session.StartActionAsync(args))
         {
             case StartAction.Setup: ShowSetup(); break;
             case StartAction.Ticket: HandleItem(AppSession.NewTicketItem()); break;

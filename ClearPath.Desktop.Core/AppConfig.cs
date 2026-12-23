@@ -173,14 +173,17 @@ public sealed class AppConfig
     /// one is given). Everything else comes from the file shipped beside the program, so a newer package brings its
     /// menu and branding with it; without one, the existing machine-wide file is kept as it is. Returns the file written.
     /// </summary>
-    public static string SaveConnection(string applicationFolder, string enrollmentKey, string? serverUrl = null, string? target = null)
+    /// <param name="enrollmentKey">
+    /// The company's key. Null for an install without one (the computer is then recognized through its N-able agent, or
+    /// asks for its key): the portal address is saved and a key that is already installed is kept.
+    /// </param>
+    public static string SaveConnection(string applicationFolder, string? enrollmentKey, string? serverUrl = null, string? target = null)
     {
         target ??= MachineConfigPath;
         var shipped = Path.Combine(applicationFolder, FileName);
-        var basis = File.Exists(shipped) ? Parse(File.ReadAllText(shipped))
-            : File.Exists(target) ? Parse(File.ReadAllText(target))
-            : Default();
-        basis.EnrollmentKey = enrollmentKey.Trim();
+        var installed = File.Exists(target) ? Parse(File.ReadAllText(target)) : null;
+        var basis = File.Exists(shipped) ? Parse(File.ReadAllText(shipped)) : installed ?? Default();
+        basis.EnrollmentKey = (enrollmentKey ?? installed?.EnrollmentKey ?? "").Trim();
         if (!string.IsNullOrWhiteSpace(serverUrl)) basis.ServerUrl = serverUrl.Trim();
         if (basis.ApiBaseUri() is null) throw new InvalidDataException("The portal address is missing or is not an https address.");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);

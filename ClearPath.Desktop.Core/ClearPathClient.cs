@@ -37,8 +37,9 @@ public sealed class ClearPathException(string message, IReadOnlyDictionary<strin
 }
 
 /// <summary>
-/// Talks to the ClearPath portal on behalf of this computer. The first call enrolls the computer with the configured
-/// enrollment key and keeps the device token it is given; later calls send that token.
+/// Talks to the ClearPath portal on behalf of this computer. The first call enrolls the computer and keeps the device
+/// token it is given; later calls send that token. A computer enrolls with the configured enrollment key or, when it
+/// has none but has an N-able agent, by naming the agent's customer, which the portal checks for itself.
 /// </summary>
 public sealed class ClearPathClient : IDisposable
 {
@@ -52,13 +53,22 @@ public sealed class ClearPathClient : IDisposable
     private readonly DeviceTokenStore tokens;
     private readonly SemaphoreSlim enrolGate = new(1, 1);
     private readonly Func<SystemInfo> describeComputer;
+    private readonly Lazy<NableAgentInfo> agent;
+    /// <summary>Set once the portal has said it does not recognize this computer by its agent. Asked again after a restart.</summary>
+    private volatile bool agentRefused;
 
     /// <param name="describeComputer">Supplies the computer's details for enrollment; tests pass a fixed value.</param>
-    public ClearPathClient(AppConfig config, DeviceTokenStore? tokens = null, HttpMessageHandler? handler = null, Func<SystemInfo>? describeComputer = null)
+    /// <param name="readAgent">
+    /// Supplies what the N-able agent says about itself. Left out, the real agent is read, except where the computer's
+    /// details are fixed (a test), which then has no agent.
+    /// </param>
+    public ClearPathClient(AppConfig config, DeviceTokenStore? tokens = null, HttpMessageHandler? handler = null, Func<SystemInfo>? describeComputer = null,
+        Func<NableAgentInfo>? readAgent = null)
     {
         this.config = config;
         this.tokens = tokens ?? new DeviceTokenStore();
         this.describeComputer = describeComputer ?? SystemInfo.Collect;
+        agent = new Lazy<NableAgentInfo>(readAgent ?? (describeComputer is null ? NableAgent.Read : () => new NableAgentInfo(AgentStatus.Unknown, "", "")));
         http = handler is null ? new HttpClient() : new HttpClient(handler);
         // The longest any request may take is a video upload; ordinary requests are cut off sooner, each by its own limit.
         http.Timeout = UploadTimeout;
@@ -73,9 +83,51 @@ public sealed class ClearPathClient : IDisposable
 
     /// <summary>
     /// True when this computer cannot reach the portal until someone types in the company's enrollment key: no key was
-    /// installed with the program, and this user of the computer has not enrolled before.
+    /// installed with the program, this user of the computer has not enrolled before, and the computer cannot be
+    /// recognized by its N-able agent (it has none, or the portal has refused it).
     /// </summary>
-    public bool NeedsEnrollmentKey => config.EnrollmentKey.Trim().Length == 0 && tokens.Read(config.ServerUrl) is null;
+    public bool NeedsEnrollmentKey => config.EnrollmentKey.Trim().Length == 0 && tokens.Read(config.ServerUrl) is null && !CanEnrollThroughAgent;
+
+    /// <summary>
+    /// True when there is no enrollment key but the N-able agent on this computer names its appliance and customer, and
+    /// the portal has not refused that. The portal decides: it asks N-central whether such a computer exists for that
+    /// customer and which company the customer is. Nothing of N-central's is known to this program but those two numbers.
+    /// </summary>
+    public bool CanEnrollThroughAgent =>
+        config.EnrollmentKey.Trim().Length == 0 && !agentRefused && config.ApiBaseUri() is not null && ReadAgentIdentity() is not null;
+
+    /// <summary>How long the start of the program waits to be recognized before it carries on without an answer.</summary>
+    private static readonly TimeSpan AgentEnrollTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Enrolls through the N-able agent now, if that is this computer's way in and this user has not enrolled yet.
+    /// Returns false, changing nothing, when it is not or when the portal refuses or cannot be reached. Run at start,
+    /// so a computer the portal refuses is asked for a key straight away instead of at the first ticket.
+    /// </summary>
+    public async Task<bool> TryEnrollThroughAgentAsync(CancellationToken cancellation = default)
+    {
+        if (!CanEnrollThroughAgent || tokens.Read(config.ServerUrl) is not null || config.ApiBaseUri() is not { } baseUri) return false;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            limit.CancelAfter(AgentEnrollTimeout);
+            await EnrolAsync(baseUri, limit.Token);
+            return true;
+        }
+        catch (Exception exception) when (exception is ClearPathException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private AgentIdentity? ReadAgentIdentity()
+    {
+        var info = agent.Value;
+        return IsNumber(info.ApplianceId) && IsNumber(info.CustomerId) ? new AgentIdentity(info.ApplianceId.Trim(), info.CustomerId.Trim()) : null;
+
+        // An agent that has not registered yet holds -1; nothing but a positive whole number is passed on.
+        static bool IsNumber(string value) => value.Trim() is { Length: > 0 and <= 10 } text && text.All(char.IsAsciiDigit) && text.Any(digit => digit != '0');
+    }
 
     /// <summary>
     /// Enrolls this computer with a key that was typed in. Nothing is changed unless the portal accepts the key.
@@ -170,11 +222,14 @@ public sealed class ClearPathClient : IDisposable
         try
         {
             if (!replaceToken && tokens.Read(config.ServerUrl) is { } existing) return existing; // another call enrolled while we waited
-            if (config.EnrollmentKey.Trim().Length == 0)
-                throw new ClearPathException("ClearPath is not set up on this computer yet. Contact your IT support.");
+            var key = config.EnrollmentKey.Trim();
+            // Without a key the agent's two numbers are sent instead; with one they are left out.
+            var identity = key.Length == 0 && !agentRefused ? ReadAgentIdentity() : null;
+            if (key.Length == 0 && identity is null)
+                throw new ClearPathException(NotSetUp);
 
             var info = describeComputer();
-            var request = new EnrolRequest(config.EnrollmentKey.Trim(), info.MachineId, info.ComputerName, info.UserName, info.OsVersion, info.AppVersion);
+            var request = new EnrolRequest(key.Length == 0 ? null : key, info.MachineId, info.ComputerName, info.UserName, info.OsVersion, info.AppVersion, identity);
             HttpResponseMessage response;
             try
             {
@@ -189,11 +244,17 @@ public sealed class ClearPathClient : IDisposable
             }
             using (response)
             {
-                if (!response.IsSuccessStatusCode) throw await ToExceptionAsync(response, cancellation);
+                if (!response.IsSuccessStatusCode)
+                {
+                    var failure = await ToExceptionAsync(response, cancellation);
+                    // Refused by its agent: from here on this computer needs a key, and is not asked about again until a restart.
+                    if (identity is not null && failure.Code == "agent_not_recognized") agentRefused = true;
+                    throw failure;
+                }
                 var body = await response.Content.ReadFromJsonAsync<EnrolResponse>(Json, cancellation);
                 if (string.IsNullOrEmpty(body?.DeviceToken)) throw new ClearPathException("ClearPath did not accept this computer.");
                 tokens.Write(config.ServerUrl, body.DeviceToken);
-                Log.Info($"Enrolled with ClearPath for {body.Company?.Name}");
+                Log.Info($"Enrolled with ClearPath for {body.Company?.Name}{(identity is null ? "" : " through the N-able agent")}");
                 return body.DeviceToken;
             }
         }
@@ -237,6 +298,7 @@ public sealed class ClearPathClient : IDisposable
         var message = error?.Code switch
         {
             "invalid_enrollment_key" => "This computer's ClearPath setup key is no longer valid. Contact your IT support.",
+            "agent_not_recognized" => NotSetUp,
             "validation_failed" => error.Error ?? "Check the highlighted fields.",
             _ when (int)response.StatusCode >= 500 => "ClearPath is having a problem right now. Try again in a few minutes.",
             _ => error?.Error ?? "ClearPath could not process the request.",
@@ -250,7 +312,11 @@ public sealed class ClearPathClient : IDisposable
         enrolGate.Dispose();
     }
 
-    private sealed record EnrolRequest(string EnrollmentKey, string MachineId, string ComputerName, string WindowsUser, string OsVersion, string AppVersion);
+    private const string NotSetUp = "ClearPath is not set up on this computer yet. Contact your IT support.";
+
+    private sealed record EnrolRequest(string? EnrollmentKey, string MachineId, string ComputerName, string WindowsUser, string OsVersion, string AppVersion, AgentIdentity? Nable);
+    /// <summary>What the N-able agent's own configuration says: its appliance number and its customer's number.</summary>
+    private sealed record AgentIdentity(string ApplianceId, string CustomerId);
     private sealed record EnrolResponse(string? DeviceToken, CompanyName? Company);
     private sealed record AttachResponse(string? Status);
     private sealed record ConfigResponse(CompanyName? Company, string? PortalUrl);

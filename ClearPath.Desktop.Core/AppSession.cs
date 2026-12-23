@@ -126,6 +126,17 @@ public sealed class AppSession : IDisposable
         return StartAction.Nothing;
     }
 
+    /// <summary>
+    /// What to show at start, decided once a computer that has no key but has an N-able agent has asked the portal to
+    /// recognize it. Recognized, it needs nothing more; refused, it is asked for its key now, as a computer without an
+    /// agent is. A computer with a key, or one this user has already enrolled, does not wait for anything.
+    /// </summary>
+    public async Task<StartAction> StartActionAsync(string[] args)
+    {
+        await Client.TryEnrollThroughAgentAsync();
+        return StartActionFor(args);
+    }
+
     private static bool FirstTimeSetupIsOffered()
     {
         var marker = Path.Combine(Log.Folder, "setup-asked");

@@ -13,15 +13,21 @@
 # The enrollment key ties the computer to one company. A script passes it with --enrollment-key. Run by hand without
 # one, this asks for it. An update keeps the key that is already installed.
 #
+# With --use-nable-agent no key is needed: ClearPath asks the portal to recognize the computer by its N-able agent,
+# which works for a company whose N-central customer ID has been entered in the portal. A computer the portal does
+# not recognize asks the person for the key when ClearPath starts.
+#
 # Exit codes: 0 installed, 2 no usable enrollment key, 3 the package could not be fetched or is incomplete,
 # 4 the key could not be saved, 5 no rights as root (not given, or nobody there to ask).
 #
 #   sudo bash install-clearpath.sh --enrollment-key cp_xxxxxxxx
 #   sudo bash install-clearpath.sh
+#   sudo bash install-clearpath.sh --use-nable-agent
 #   sudo bash install-clearpath.sh --uninstall
 #
 # Options:
 #   --enrollment-key KEY   the company's enrollment key
+#   --use-nable-agent      install without a key: the computer is recognized through its N-able agent
 #   --server-url URL       the ClearPath portal: the package is downloaded from here and tickets are sent here
 #   --source PATH          a folder that holds ClearPath.app, or a .tar.gz of it, instead of downloading
 #   --uninstall            remove ClearPath from this Mac
@@ -35,6 +41,7 @@ set -u
 
 SERVER_URL='https://portal.bmbsolutions.com'
 ENROLLMENT_KEY=''
+USE_NABLE_AGENT=0
 SOURCE=''
 UNINSTALL=0
 NO_LAUNCH=0
@@ -53,9 +60,10 @@ while [ $# -gt 0 ]; do
     --server-url) [ $# -ge 2 ] || stop_with_message '--server-url needs a value.' 3; SERVER_URL="$2"; shift 2 ;;
     --source) [ $# -ge 2 ] || stop_with_message '--source needs a value.' 3; SOURCE="$2"; shift 2 ;;
     --install-dir) [ $# -ge 2 ] || stop_with_message '--install-dir needs a value.' 3; INSTALL_DIR="$2"; shift 2 ;;
+    --use-nable-agent) USE_NABLE_AGENT=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --no-launch) NO_LAUNCH=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) stop_with_message "Unknown option: $1" 3 ;;
   esac
 done
@@ -126,15 +134,23 @@ if [ -z "$ENROLLMENT_KEY" ] && [ -f "$CONFIG" ]; then
   ENROLLMENT_KEY="$(trim "$ENROLLMENT_KEY")"
   [ -n "$ENROLLMENT_KEY" ] && echo 'Keeping the enrollment key that is already installed.'
 fi
-if [ -z "$ENROLLMENT_KEY" ] && [ -t 0 ]; then
+if [ -z "$ENROLLMENT_KEY" ] && [ "$USE_NABLE_AGENT" -eq 0 ] && [ -t 0 ]; then
   # A person at the keyboard is asked. The RMM is not: it has to pass the key.
   printf 'Enrollment key for this company: '
   read -r ENROLLMENT_KEY || ENROLLMENT_KEY=''
   ENROLLMENT_KEY="$(trim "$ENROLLMENT_KEY")"
 fi
-[ -n "$ENROLLMENT_KEY" ] || stop_with_message 'No enrollment key was given. Pass --enrollment-key.' 2
-if ! printf '%s' "$ENROLLMENT_KEY" | grep -Eq '^[A-Za-z0-9_-]{8,200}$'; then
+if [ -z "$ENROLLMENT_KEY" ] && [ "$USE_NABLE_AGENT" -eq 0 ]; then
+  stop_with_message 'No enrollment key was given. Pass --enrollment-key.' 2
+fi
+if [ -n "$ENROLLMENT_KEY" ] && ! printf '%s' "$ENROLLMENT_KEY" | grep -Eq '^[A-Za-z0-9_-]{8,200}$'; then
   stop_with_message 'That does not look like an enrollment key.' 2
+fi
+if [ -z "$ENROLLMENT_KEY" ]; then
+  echo 'No enrollment key: ClearPath will ask the portal to recognize this computer by its N-able agent.'
+  if [ ! -d '/Library/N-central Agent' ] && [ ! -d '/Applications/Mac_Agent.app' ] && [ ! -d '/Applications/N-agent.app' ]; then
+    echo 'No N-able agent was found on this Mac, so ClearPath will ask for an enrollment key when it starts.'
+  fi
 fi
 
 # --- The package ---
@@ -186,7 +202,12 @@ xattr -dr com.apple.quarantine "$APP" 2>/dev/null
 
 # The program writes its own configuration, so the menu and branding shipped in the package are kept.
 mkdir -p "$CONFIG_DIR"
-"$EXE" --set-enrollment-key "$ENROLLMENT_KEY" --server-url "$SERVER_URL" --out "$CONFIG"
+if [ -n "$ENROLLMENT_KEY" ]; then
+  "$EXE" --set-enrollment-key "$ENROLLMENT_KEY" --server-url "$SERVER_URL" --out "$CONFIG"
+else
+  # Without a key only the portal's address is saved.
+  "$EXE" --set-server-url "$SERVER_URL" --out "$CONFIG"
+fi
 SAVED=$?
 [ "$SAVED" -eq 0 ] || stop_with_message "The enrollment key could not be saved (ClearPath exited with $SAVED)." 4
 
