@@ -39,6 +39,34 @@ public static class ScreenRecording
 
     public static bool IsAvailable => PlatformRecorder is not null;
 
+    /// <summary>
+    /// Set by an edition whose system lets a program see the screen only once the person has allowed it (macOS):
+    /// whether ClearPath may, right now. Left unset, nothing has to be allowed.
+    /// </summary>
+    public static Func<bool>? IsPermitted { get; set; }
+
+    /// <summary>Set with it: has the system ask the person, and opens the setting where ClearPath is switched on.</summary>
+    public static Action? AskForPermission { get; set; }
+
+    /// <summary>
+    /// Called when the person asks for a video or a new screenshot. Null when the screen may be read. Otherwise the
+    /// system's setting has been opened for them, and this is what the form says beside the button. The button is
+    /// always there: a button that is missing tells nobody that a setting is in the way.
+    /// </summary>
+    public static string? PermissionProblem()
+    {
+        if (IsPermitted is not { } permitted || permitted()) return null;
+        try
+        {
+            AskForPermission?.Invoke();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            Log.Error("The screen recording setting could not be opened", exception);
+        }
+        return TicketForm.ScreenPermissionNeeded;
+    }
+
     /// <summary>The type the portal is told a video file is, from its extension. Null for a file it would refuse.</summary>
     public static string? ContentType(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {

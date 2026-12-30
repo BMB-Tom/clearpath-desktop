@@ -100,6 +100,15 @@ companies. The app holds no address or sign-in for the RMM server. A computer th
 an enrollment key in the usual window. On macOS this is untested, and the name of the customer setting in the
 agent's file is a guess.
 
+## Recording the screen on macOS
+
+macOS lets a program see the screen only after the person has switched it on under Privacy & Security > Screen
+Recording. From 0.3.4 "Record a video" is always on the ticket form. Pressed without that permission, it has macOS
+ask, opens that page of System Settings and says on the form what to do; "Take a new screenshot" does the same when
+it gets no picture. Before, the button was left out until the permission had been given and the app restarted,
+which told nobody why. macOS ties the permission to the app's signature, and the app is signed on the computer at
+install rather than with an Apple Developer ID, so an update may ask for it again. On macOS this is untested.
+
 ## Checking in
 
 From 0.3.3 the app tells the portal that it is running: about half a minute after it starts, every half hour, and

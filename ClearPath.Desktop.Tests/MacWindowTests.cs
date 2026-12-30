@@ -89,6 +89,8 @@ public sealed class MacWindowTests : IDisposable
     {
         ScreenCapture.PlatformCapture = null;
         ScreenRecording.PlatformRecorder = null;
+        ScreenRecording.IsPermitted = null;
+        ScreenRecording.AskForPermission = null;
         folder.Dispose();
     }
 
@@ -440,6 +442,91 @@ public sealed class MacWindowTests : IDisposable
         Assert.False(File.Exists(second)); // sent, so the temporary file is gone
         window.Close();
     });
+
+    [Fact]
+    public Task Without_permission_to_see_the_screen_the_video_button_is_still_there_and_opens_the_setting() => HeadlessApp.Run(async () =>
+    {
+        var config = SampleConfig();
+        using var client = Client(config, new FakePortal(HealthyPortal));
+        var allowed = false;
+        var asked = 0;
+        var recorders = new List<FakeRecorder>();
+        var file = VideoFile("allowed.mov", 1024 * 1024);
+        ScreenRecording.PlatformRecorder = () =>
+        {
+            var recorder = new FakeRecorder(file);
+            recorders.Add(recorder);
+            return recorder;
+        };
+        ScreenRecording.IsPermitted = () => allowed;
+        ScreenRecording.AskForPermission = () => asked++;
+        var window = new TicketWindow(config, client, Computer, Jpeg());
+        window.Show();
+
+        // The button is offered whether or not macOS has been told to let ClearPath see the screen.
+        Assert.True(window.RecordVideoButton.IsVisible);
+        Assert.Equal(0, asked); // nothing is opened until the person asks to record
+
+        window.OnRecordVideo(window, new Avalonia.Interactivity.RoutedEventArgs());
+        await HeadlessApp.Settle(() => window.VideoError.IsVisible);
+        Assert.Equal(1, asked);
+        Assert.Empty(recorders); // nothing is recorded: it would show the desktop picture and nothing else
+        Assert.Equal(TicketForm.ScreenPermissionNeeded, window.VideoError.Text);
+        Assert.True(window.IsVisible); // the form stays where it is
+        Assert.False(window.VideoPanel.IsVisible);
+        HeadlessApp.Picture(window, "ticket-video-needs-permission");
+
+        // Pressed again without the permission: the setting is opened again, since macOS itself asks only once.
+        window.OnRecordVideo(window, new Avalonia.Interactivity.RoutedEventArgs());
+        Assert.Equal(2, asked);
+
+        // Allowed: the same button records, and the message is gone.
+        allowed = true;
+        window.OnRecordVideo(window, new Avalonia.Interactivity.RoutedEventArgs());
+        await HeadlessApp.Settle(() => recorders.Count == 1 && recorders[0].Started);
+        Assert.Equal(2, asked);
+        recorders[0].ReachLimit();
+        await HeadlessApp.Settle(() => window.VideoPanel.IsVisible);
+        Assert.False(window.VideoError.IsVisible);
+        window.Close();
+    });
+
+    [Fact]
+    public Task A_new_screenshot_without_permission_says_so_and_opens_the_setting() => HeadlessApp.Run(async () =>
+    {
+        var config = SampleConfig();
+        using var client = Client(config, new FakePortal(HealthyPortal));
+        var asked = 0;
+        ScreenCapture.PlatformCapture = () => null; // what macOS gives a program it has not allowed
+        ScreenRecording.IsPermitted = () => false;
+        ScreenRecording.AskForPermission = () => asked++;
+        var window = new TicketWindow(config, client, Computer, null);
+        window.Show();
+
+        window.OnRetakeScreenshot(window, new Avalonia.Interactivity.RoutedEventArgs());
+        await HeadlessApp.Settle(() => window.ScreenshotError.IsVisible);
+
+        Assert.Equal(TicketForm.ScreenPermissionNeeded, window.ScreenshotError.Text);
+        Assert.Equal(1, asked);
+        window.Close();
+    });
+
+    [Fact]
+    public void Where_nothing_has_to_be_allowed_recording_just_starts()
+    {
+        // Windows: no edition sets the question, so there is nothing in the way and nothing is opened.
+        ScreenRecording.IsPermitted = null;
+        var asked = 0;
+        ScreenRecording.AskForPermission = () => asked++;
+        Assert.Null(ScreenRecording.PermissionProblem());
+        Assert.Equal(0, asked);
+
+        // A setting that cannot be opened still leaves the person with what to do.
+        ScreenRecording.IsPermitted = () => false;
+        ScreenRecording.AskForPermission = () => throw new InvalidOperationException("no such tool");
+        Assert.Equal(TicketForm.ScreenPermissionNeeded, ScreenRecording.PermissionProblem());
+        Assert.Equal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", global::ClearPath.Desktop.MacScreenAccess.SettingsUrl);
+    }
 
     [Fact]
     public Task A_video_too_large_to_send_is_refused_on_the_form_and_removed() => HeadlessApp.Run(async () =>

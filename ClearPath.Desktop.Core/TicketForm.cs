@@ -35,6 +35,8 @@ public static class TicketForm
     public const string VideoFailed = "The video could not be recorded.";
     public const string VideoTooLarge = "That video is too large to send. Record a shorter one.";
     public const string VideoNotSent = "The video could not be attached.";
+    public const string ScreenPermissionNeeded =
+        "ClearPath needs permission to record the screen. Turn on ClearPath in the Screen Recording settings that just opened, then quit ClearPath and open it again.";
 
     /// <summary>How long the form stays out of the way before a new screenshot is taken, so it is not in the picture.</summary>
     public static TimeSpan RetakeDelay { get; } = TimeSpan.FromMilliseconds(400);

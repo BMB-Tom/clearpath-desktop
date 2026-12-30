@@ -95,7 +95,7 @@ public partial class TicketWindow : Window
         var fresh = await OutOfTheWayAsync(() => Task.Run(ScreenCapture.CaptureJpeg));
         if (fresh is null)
         {
-            ShowFieldErrors(new Dictionary<string, string> { ["screenshot"] = TicketForm.ScreenshotFailed }, null);
+            ShowFieldErrors(new Dictionary<string, string> { ["screenshot"] = ScreenRecording.PermissionProblem() ?? TicketForm.ScreenshotFailed }, null);
             return;
         }
         screenshot = fresh;
@@ -110,6 +110,12 @@ public partial class TicketWindow : Window
     {
         if (sending || capturing || ScreenRecording.PlatformRecorder is not { } newRecorder) return;
         ClearErrors();
+        // Where the system has not been told to let ClearPath see the screen, its setting is opened instead.
+        if (ScreenRecording.PermissionProblem() is { } notAllowed)
+        {
+            ShowFieldErrors(new Dictionary<string, string> { ["video"] = notAllowed }, null);
+            return;
+        }
         var result = await OutOfTheWayAsync(() => new RecordVideoWindow(config, newRecorder()).RecordAsync());
         if (result.Cancelled) return;
         if (TicketForm.CheckVideo(result.FilePath) is { } problem)

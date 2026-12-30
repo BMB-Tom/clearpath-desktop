@@ -94,6 +94,24 @@ internal static class MacScreenAccess
         }
     }
 
+    /// <summary>Where System Settings shows the programs that may record the screen. The same address on every macOS the app runs on.</summary>
+    internal const string SettingsUrl = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
+
+    /// <summary>
+    /// For a person who asked to record: has macOS ask (which also puts ClearPath on the list, where it can then be
+    /// switched on), and opens that list. macOS asks only once, so opening the list is what works every time.
+    /// </summary>
+    public static void AskAndOpenSettings()
+    {
+        Ask();
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/open")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            ArgumentList = { SettingsUrl },
+        })?.Dispose();
+    }
+
     /// <summary>Has macOS ask the person, which it does once. The answer takes effect the next time ClearPath starts.</summary>
     public static void Ask()
     {

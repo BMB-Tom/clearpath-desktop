@@ -124,6 +124,7 @@ public sealed partial class EditionParityTests
             ("TicketWindow.xaml.cs", "TicketForm.SendAsync("), ("TicketWindow.axaml.cs", "TicketForm.SendAsync("),
             ("TicketWindow.xaml.cs", "TicketForm.CheckVideo("), ("TicketWindow.axaml.cs", "TicketForm.CheckVideo("),
             ("TicketWindow.xaml.cs", "ScreenRecording.PlatformRecorder"), ("TicketWindow.axaml.cs", "ScreenRecording.PlatformRecorder"),
+            ("TicketWindow.xaml.cs", "ScreenRecording.PermissionProblem()"), ("TicketWindow.axaml.cs", "ScreenRecording.PermissionProblem()"),
             ("RecordVideoWindow.xaml.cs", "VideoForm.Instructions"), ("RecordVideoWindow.axaml.cs", "VideoForm.Instructions"),
             ("RecordVideoWindow.xaml.cs", "recorder.Ended"), ("RecordVideoWindow.axaml.cs", "recorder.Ended"),
             ("SetupWindow.xaml.cs", "SetupForm.Failure("), ("SetupWindow.axaml.cs", "SetupForm.Failure("),

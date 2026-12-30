@@ -52,9 +52,11 @@ public partial class App : Application, IAppShell
         if (OperatingSystem.IsMacOS())
         {
             ScreenCapture.PlatformCapture = MacScreenshot.Capture;
-            // A video of the screen needs the same permission as a picture of it. Until the person has given it (macOS
-            // asks the first time a screenshot is taken, and it takes effect at the next start), no video is offered.
-            if (MacScreenRecorder.IsAvailable && MacScreenAccess.IsAllowed()) ScreenRecording.PlatformRecorder = () => new MacScreenRecorder();
+            // A video of the screen needs the same permission as a picture of it. The button is offered either way:
+            // pressed without the permission, it opens the setting and says what to do (ScreenRecording.PermissionProblem).
+            if (MacScreenRecorder.IsAvailable) ScreenRecording.PlatformRecorder = () => new MacScreenRecorder();
+            ScreenRecording.IsPermitted = MacScreenAccess.IsAllowed;
+            ScreenRecording.AskForPermission = MacScreenAccess.AskAndOpenSettings;
         }
 
         // Dark or light as the configuration says; otherwise the app follows the system's setting.
