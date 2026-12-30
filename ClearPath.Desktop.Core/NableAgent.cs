@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.ServiceProcess;
+using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.Win32;
 
@@ -28,12 +29,69 @@ public static partial class NableAgent
 {
     private static readonly NableAgentInfo NotInstalled = new(AgentStatus.Unknown, "", "");
 
-    public static NableAgentInfo Read()
+    /// <summary>
+    /// The file an installer leaves beside the machine-wide configuration with the agent's appliance and customer
+    /// numbers. The agent keeps its own files from ordinary users (on Windows they are for administrators and the
+    /// system account), and this program runs as the person at the desk. So whoever installs it, with the rights to
+    /// read them, copies the two numbers here; see <see cref="SaveIdentity"/>.
+    /// </summary>
+    public const string SavedIdentityFileName = "nable-agent.json";
+
+    private static string SavedIdentityPath => Path.Combine(Path.GetDirectoryName(AppConfig.MachineConfigPath)!, SavedIdentityFileName);
+
+    /// <summary>What the agent says of itself, with the numbers an installer saved where its own files cannot be read.</summary>
+    public static NableAgentInfo Read() => WithSavedIdentity(ReadFromAgent(), SavedIdentityPath);
+
+    private static NableAgentInfo ReadFromAgent()
     {
         if (OperatingSystem.IsWindows()) return WindowsAgent.Read();
         if (OperatingSystem.IsMacOS()) return MacAgent.Read();
         return NotInstalled;
     }
+
+    /// <summary>An appliance or customer number: a positive whole number. An agent that has not registered yet holds -1.</summary>
+    internal static bool IsIdNumber(string? value) =>
+        value?.Trim() is { Length: > 0 and <= 10 } text && text.All(char.IsAsciiDigit) && text.Any(digit => digit != '0');
+
+    /// <summary>The numbers read from the agent when it gave both; otherwise the pair an installer saved, if there is one.</summary>
+    internal static NableAgentInfo WithSavedIdentity(NableAgentInfo read, string savedPath)
+    {
+        if (IsIdNumber(read.ApplianceId) && IsIdNumber(read.CustomerId)) return read;
+        try
+        {
+            if (!File.Exists(savedPath)) return read;
+            var saved = JsonSerializer.Deserialize<SavedIdentity>(File.ReadAllText(savedPath), SavedIdentityJson);
+            return IsIdNumber(saved?.ApplianceId) && IsIdNumber(saved?.CustomerId)
+                ? read with { ApplianceId = saved!.ApplianceId!.Trim(), CustomerId = saved.CustomerId!.Trim() }
+                : read;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return read;
+        }
+    }
+
+    /// <summary>
+    /// For an installer, which runs with the rights to read the agent's files: copies the agent's two numbers beside
+    /// the machine-wide configuration, for every user of the computer. Returns the file written, or null when the
+    /// agent gave no numbers (it is not installed, has not registered, or this is not an administrator): a file from
+    /// an earlier install is then left as it is.
+    /// </summary>
+    /// <param name="folder">Where the machine-wide configuration is kept. Null: its usual place.</param>
+    public static string? SaveIdentity(string? folder = null) => SaveIdentity(ReadFromAgent(), folder ?? Path.GetDirectoryName(AppConfig.MachineConfigPath)!);
+
+    internal static string? SaveIdentity(NableAgentInfo read, string folder)
+    {
+        if (!IsIdNumber(read.ApplianceId) || !IsIdNumber(read.CustomerId)) return null;
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, SavedIdentityFileName);
+        File.WriteAllText(path, JsonSerializer.Serialize(new SavedIdentity(read.ApplianceId.Trim(), read.CustomerId.Trim()), SavedIdentityJson));
+        return path;
+    }
+
+    private sealed record SavedIdentity(string? ApplianceId, string? CustomerId);
+
+    private static readonly JsonSerializerOptions SavedIdentityJson = new(JsonSerializerDefaults.Web);
 
     public static AgentStatus ReadStatus()
     {

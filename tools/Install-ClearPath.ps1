@@ -59,6 +59,9 @@ $configDir = if ($testing) { $InstallDir } else { Join-Path $env:ProgramData 'Cl
 $config = Join-Path $configDir 'clearpath.json'
 $runKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
 $shortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ClearPath.lnk'
+# Where Windows keeps its list of installed apps (Settings > Apps), and the copy of this script that removes ClearPath.
+$appsKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+$uninstaller = Join-Path $InstallDir 'Uninstall-ClearPath.ps1'
 
 function Stop-WithMessage([string]$message, [int]$code) {
   [Console]::Error.WriteLine($message)
@@ -72,6 +75,36 @@ function Stop-Installed {
     $running | Stop-Process -Force
     $running | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
   }
+}
+
+# Lists ClearPath among the installed apps, with an Uninstall that runs this script's -Uninstall. The Windows
+# installer (.msi) lists ClearPath itself: where it has, nothing is added, so the app is never listed twice.
+function Register-InstalledApp {
+  $fromInstaller = Get-ChildItem $appsKey -ErrorAction SilentlyContinue | ForEach-Object { Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue } |
+    Where-Object { $_.DisplayName -eq 'ClearPath' -and $_.WindowsInstaller -eq 1 }
+  if ($fromInstaller) {
+    Remove-Item (Join-Path $appsKey 'ClearPath') -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+    return
+  }
+  if (-not $PSCommandPath) { return }
+  Copy-Item -LiteralPath $PSCommandPath -Destination $uninstaller -Force
+  $shell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $remove = "`"$shell`" -NoProfile -ExecutionPolicy Bypass -File `"$uninstaller`" -Uninstall"
+  $version = "$((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion)".Split('+')[0]
+  $size = [int]((Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Measure-Object Length -Sum).Sum / 1KB)
+  $key = Join-Path $appsKey 'ClearPath'
+  New-Item $key -Force | Out-Null
+  Set-ItemProperty $key -Name DisplayName -Value 'ClearPath'
+  Set-ItemProperty $key -Name DisplayVersion -Value $version
+  Set-ItemProperty $key -Name Publisher -Value 'BMB Solutions'
+  Set-ItemProperty $key -Name DisplayIcon -Value $exe
+  Set-ItemProperty $key -Name InstallLocation -Value $InstallDir
+  Set-ItemProperty $key -Name InstallDate -Value (Get-Date -Format 'yyyyMMdd')
+  Set-ItemProperty $key -Name UninstallString -Value $remove
+  Set-ItemProperty $key -Name QuietUninstallString -Value $remove
+  Set-ItemProperty $key -Name EstimatedSize -Value $size -Type DWord
+  Set-ItemProperty $key -Name NoModify -Value 1 -Type DWord
+  Set-ItemProperty $key -Name NoRepair -Value 1 -Type DWord
 }
 
 # A person at the keyboard can be asked things. The RMM (and anything started with -NonInteractive) cannot.
@@ -110,7 +143,10 @@ if ($Uninstall) {
     Remove-ItemProperty $runKey -Name ClearPath -ErrorAction SilentlyContinue
     if (Test-Path $shortcut) { Remove-Item $shortcut -Force -Confirm:$false }
     if (Test-Path $configDir) { Remove-Item $configDir -Recurse -Force -Confirm:$false }
+    Remove-Item (Join-Path $appsKey 'ClearPath') -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
   }
+  # Started from Settings, this script is the copy inside that folder: leave the folder before removing it.
+  Set-Location $env:SystemRoot
   if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force -Confirm:$false }
   Write-Host 'ClearPath was removed.'
   exit 0
@@ -190,6 +226,8 @@ try {
     $link.WorkingDirectory = $InstallDir
     $link.Description = 'ClearPath support'
     $link.Save()
+    # Never a reason to fail an install that has otherwise worked.
+    try { Register-InstalledApp } catch { Write-Host "ClearPath could not be added to the list of installed apps: $($_.Exception.Message)" }
   }
 }
 finally {

@@ -102,6 +102,28 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void Both_ways_of_installing_list_ClearPath_among_the_installed_apps_once()
+    {
+        var script = File.ReadAllText(Path.Combine(Desktop, "tools", "Install-ClearPath.ps1"));
+
+        // The script adds its own entry, with an Uninstall that is this script's -Uninstall, kept in the program's folder.
+        Assert.Contains(@"$appsKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall'", script);
+        Assert.Contains("Set-ItemProperty $key -Name DisplayName -Value 'ClearPath'", script);
+        Assert.Contains("Set-ItemProperty $key -Name Publisher -Value 'BMB Solutions'", script);
+        Assert.Contains("-File `\"$uninstaller`\" -Uninstall", script);
+        Assert.Contains("$uninstaller = Join-Path $InstallDir 'Uninstall-ClearPath.ps1'", script);
+        // Removing ClearPath removes the entry, and a test install into another folder never touches the list.
+        Assert.Contains("Remove-Item (Join-Path $appsKey 'ClearPath') -Recurse -Force", script);
+        Assert.Contains("try { Register-InstalledApp }", script);
+        // The package lists itself (Windows Installer does that), under the same name and publisher.
+        Assert.Contains("<Package Name=\"ClearPath\" Manufacturer=\"BMB Solutions\"", Package);
+        // Never twice: the script adds nothing where the package is installed, and the package removes the script's entry.
+        Assert.Contains("$_.DisplayName -eq 'ClearPath' -and $_.WindowsInstaller -eq 1", script);
+        Assert.Contains(@"<RemoveRegistryKey Root=""HKLM"" Key=""Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearPath"" Action=""removeOnInstall"" />", Package);
+        Assert.Contains(@"<RemoveFile Id=""ScriptUninstaller"" Name=""Uninstall-ClearPath.ps1"" On=""both"" />", Package);
+    }
+
+    [Fact]
     public void Every_way_of_installing_starts_ClearPath_for_whoever_is_signed_in()
     {
         // None of them runs as the person at the desk (an administrator, or the system account from the RMM), so
@@ -167,15 +189,16 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
-    public void The_portal_names_the_installer_the_way_the_program_reads_it()
+    public void The_portal_no_longer_puts_the_key_in_the_installers_name_and_the_program_still_reads_an_old_name()
     {
         var source = Path.Combine(Desktop, "..", "portal", "src", "backend", "staff", "installScript.ts");
         if (!File.Exists(source)) return; // the desktop folder on its own, without the portal beside it
         var portal = File.ReadAllText(source);
 
-        // Both sides spell out the same shape of key, and the portal puts it between the last two dots.
-        Assert.Contains("/^cp_[A-Za-z0-9_-]{8,200}$/", portal);
-        Assert.Contains("`ClearPath-${companySlug(companyName)}${key}.msi`", portal);
+        // Since 23 December 2026 the portal hands the installer out under a name without a key. A file saved before
+        // that still carries one between its last two dots, and is still read.
+        Assert.Contains("`ClearPath-${companySlug(companyName)}.msi`", portal);
+        Assert.DoesNotContain("${key}.msi", portal);
         Assert.Contains(@"\.(cp_[A-Za-z0-9_-]{8,200})", File.ReadAllText(Path.Combine(Desktop, "ClearPath.Desktop.Core", "CommandLine.cs")));
     }
 

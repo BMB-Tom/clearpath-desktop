@@ -9,6 +9,10 @@
       start-up    HKLM\Software\Microsoft\Windows\CurrentVersion\Run, value ClearPath
       shortcut    Start menu, ClearPath
 
+    Both list ClearPath once under Settings > Apps: this package through Windows Installer, the script with an
+    entry of its own, which this package takes away when it installs over the script (and the script does not add
+    where this package is installed).
+
     The package is the same for every company, so it holds no enrollment key. The key comes from one of two places:
 
       msiexec /i ClearPath-x64.msi /qn ENROLLMENTKEY=cp_xxxxxxxx        a property, for a script or the RMM
@@ -54,6 +58,9 @@
         </File>
         <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="ClearPath" Type="string"
                        Value="&quot;[INSTALLFOLDER]ClearPath.exe&quot;" />
+        <!-- What the install script leaves so that Settings can remove its install: not wanted beside this package's own. -->
+        <RemoveRegistryKey Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\ClearPath" Action="removeOnInstall" />
+        <RemoveFile Id="ScriptUninstaller" Name="Uninstall-ClearPath.ps1" On="both" />
       </Component>
     </ComponentGroup>
 

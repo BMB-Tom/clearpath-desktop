@@ -95,6 +95,27 @@ public static partial class CommandLine
         return 0;
     }
 
+    /// <summary>
+    /// Every install passes through one of the modes below, with an administrator's or the system account's rights.
+    /// That is the moment the N-able agent's own files can be read, which the person at the desk may not do: the
+    /// agent's two numbers are copied beside the configuration, so the program can ask the portal to recognize the
+    /// computer. It never fails an install: without the numbers the program asks for an enrollment key, as before.
+    /// </summary>
+    private static void SaveAgentIdentity(string configurationFile)
+    {
+        try
+        {
+            var written = NableAgent.SaveIdentity(Path.GetDirectoryName(Path.GetFullPath(configurationFile)));
+            Console.WriteLine(written is null
+                ? "The N-able agent gave no appliance and customer number here."
+                : $"Saved the N-able agent's appliance and customer number in {written}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"The N-able agent's numbers could not be saved: {exception.Message}");
+        }
+    }
+
     /// <summary>What an install script calls. Needs administrator rights, because the file is machine-wide.</summary>
     private static int SetEnrollmentKey(string applicationFolder, string? enrollmentKey, string? serverUrl, string? destination)
     {
@@ -107,6 +128,7 @@ public static partial class CommandLine
         {
             var written = AppConfig.SaveConnection(applicationFolder, enrollmentKey, serverUrl, destination);
             Console.WriteLine($"Wrote {written}");
+            SaveAgentIdentity(written);
             return 0;
         }
         catch (InvalidDataException exception)
@@ -137,6 +159,7 @@ public static partial class CommandLine
         {
             var written = AppConfig.SaveConnection(applicationFolder, enrollmentKey: null, serverUrl, destination);
             Console.WriteLine($"Wrote {written}");
+            SaveAgentIdentity(written);
             return 0;
         }
         catch (InvalidDataException exception)
@@ -161,7 +184,8 @@ public static partial class CommandLine
     {
         if (KeyFromFileName(installerPath) is not { } enrollmentKey)
         {
-            Console.WriteLine("That file name carries no enrollment key. Nothing was changed.");
+            Console.WriteLine("That file name carries no enrollment key. The settings were left as they are.");
+            SaveAgentIdentity(destination ?? AppConfig.MachineConfigPath);
             return 0;
         }
         return SetEnrollmentKey(applicationFolder, enrollmentKey, serverUrl, destination);

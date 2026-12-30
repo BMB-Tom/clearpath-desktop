@@ -239,6 +239,46 @@ public sealed class AgentEnrollmentTests : IDisposable
     }
 
     [Fact]
+    public async Task An_installer_saves_the_agents_numbers_for_the_person_at_the_desk_who_may_not_read_the_agents_files()
+    {
+        // Windows keeps the agent's configuration from ordinary users, so this program, running as one, reads nothing.
+        var unreadable = new NableAgentInfo(AgentStatus.Normal, "", "", "");
+        var machine = folder.File("machine");
+
+        // The installer runs with the rights to read it, and leaves the two numbers beside the configuration.
+        var written = NableAgent.SaveIdentity(Agent, machine);
+        Assert.Equal(Path.Combine(machine, NableAgent.SavedIdentityFileName), written);
+        Assert.Equal("""{"applianceId":"9001","customerId":"250"}""", File.ReadAllText(written!));
+        Assert.Equal(unreadable with { ApplianceId = "9001", CustomerId = "250" }, NableAgent.WithSavedIdentity(unreadable, written!));
+
+        // With them the computer enrolls without a key.
+        var portal = new FakePortal(Recognizing);
+        using var client = Client(portal, NableAgent.WithSavedIdentity(unreadable, written!));
+        Assert.False(client.NeedsEnrollmentKey);
+        Assert.True(await client.TryEnrollThroughAgentAsync(Cancel));
+        Assert.Contains("\"applianceId\":\"9001\"", portal.Requests[0].Body);
+        Assert.Contains("\"customerId\":\"250\"", portal.Requests[0].Body);
+
+        // What the agent itself says, when it can be read, is what counts.
+        var readable = new NableAgentInfo(AgentStatus.Normal, "7001", "rmm.example.com", "300");
+        Assert.Equal(readable, NableAgent.WithSavedIdentity(readable, written!));
+
+        // An agent that gives no numbers saves nothing and leaves an earlier install's file alone.
+        Assert.Null(NableAgent.SaveIdentity(unreadable, machine));
+        Assert.Null(NableAgent.SaveIdentity(new NableAgentInfo(AgentStatus.Normal, "-1", "", "250"), machine));
+        Assert.Equal("""{"applianceId":"9001","customerId":"250"}""", File.ReadAllText(written!));
+
+        // No file, a damaged one, or one without two real numbers: nothing is made up.
+        Assert.Equal(unreadable, NableAgent.WithSavedIdentity(unreadable, folder.File("nothing.json")));
+        File.WriteAllText(written!, "not json");
+        Assert.Equal(unreadable, NableAgent.WithSavedIdentity(unreadable, written!));
+        File.WriteAllText(written!, """{"applianceId":"-1","customerId":"250"}""");
+        Assert.Equal(unreadable, NableAgent.WithSavedIdentity(unreadable, written!));
+        using var without = Client(new FakePortal(Recognizing), NableAgent.WithSavedIdentity(unreadable, written!));
+        Assert.False(without.CanEnrollThroughAgent);
+    }
+
+    [Fact]
     public void An_install_without_a_key_saves_the_portals_address_and_keeps_a_key_that_is_already_there()
     {
         var target = folder.File("clearpath.json");

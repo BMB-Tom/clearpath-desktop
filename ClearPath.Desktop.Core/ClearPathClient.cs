@@ -123,10 +123,10 @@ public sealed class ClearPathClient : IDisposable
     private AgentIdentity? ReadAgentIdentity()
     {
         var info = agent.Value;
-        return IsNumber(info.ApplianceId) && IsNumber(info.CustomerId) ? new AgentIdentity(info.ApplianceId.Trim(), info.CustomerId.Trim()) : null;
-
         // An agent that has not registered yet holds -1; nothing but a positive whole number is passed on.
-        static bool IsNumber(string value) => value.Trim() is { Length: > 0 and <= 10 } text && text.All(char.IsAsciiDigit) && text.Any(digit => digit != '0');
+        return NableAgent.IsIdNumber(info.ApplianceId) && NableAgent.IsIdNumber(info.CustomerId)
+            ? new AgentIdentity(info.ApplianceId.Trim(), info.CustomerId.Trim())
+            : null;
     }
 
     /// <summary>
