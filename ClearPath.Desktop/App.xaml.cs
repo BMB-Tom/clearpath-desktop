@@ -63,6 +63,7 @@ public partial class App : Application, IAppShell
 
         session.UpdateFound += update => dispatcher.TryEnqueue(() => OnUpdateFound(update));
         session.StartUpdateChecks();
+        session.StartCheckIns();
 
         if (Config.MonitorNableAgent)
         {

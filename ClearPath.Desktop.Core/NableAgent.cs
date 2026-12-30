@@ -53,16 +53,20 @@ public static partial class NableAgent
     internal static bool IsIdNumber(string? value) =>
         value?.Trim() is { Length: > 0 and <= 10 } text && text.All(char.IsAsciiDigit) && text.Any(digit => digit != '0');
 
-    /// <summary>The numbers read from the agent when it gave both; otherwise the pair an installer saved, if there is one.</summary>
+    /// <summary>
+    /// What was read from the agent when it gave its appliance number; otherwise what an installer saved, if anything.
+    /// The appliance number is what counts. The customer number is often not there at all: an agent set up with an
+    /// activation key keeps -1 in its place, and the portal then asks the RMM server whose the appliance is.
+    /// </summary>
     internal static NableAgentInfo WithSavedIdentity(NableAgentInfo read, string savedPath)
     {
-        if (IsIdNumber(read.ApplianceId) && IsIdNumber(read.CustomerId)) return read;
+        if (IsIdNumber(read.ApplianceId)) return read;
         try
         {
             if (!File.Exists(savedPath)) return read;
             var saved = JsonSerializer.Deserialize<SavedIdentity>(File.ReadAllText(savedPath), SavedIdentityJson);
-            return IsIdNumber(saved?.ApplianceId) && IsIdNumber(saved?.CustomerId)
-                ? read with { ApplianceId = saved!.ApplianceId!.Trim(), CustomerId = saved.CustomerId!.Trim() }
+            return IsIdNumber(saved?.ApplianceId)
+                ? read with { ApplianceId = saved!.ApplianceId!.Trim(), CustomerId = IsIdNumber(saved.CustomerId) ? saved.CustomerId!.Trim() : "" }
                 : read;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
@@ -72,20 +76,21 @@ public static partial class NableAgent
     }
 
     /// <summary>
-    /// For an installer, which runs with the rights to read the agent's files: copies the agent's two numbers beside
-    /// the machine-wide configuration, for every user of the computer. Returns the file written, or null when the
-    /// agent gave no numbers (it is not installed, has not registered, or this is not an administrator): a file from
-    /// an earlier install is then left as it is.
+    /// For an installer, which runs with the rights to read the agent's files: copies the agent's appliance number,
+    /// and its customer number when it holds one, beside the machine-wide configuration, for every user of the
+    /// computer. Returns the file written, or null when the agent gave no appliance number (it is not installed, has
+    /// not registered, or this is not an administrator): a file from an earlier install is then left as it is.
     /// </summary>
     /// <param name="folder">Where the machine-wide configuration is kept. Null: its usual place.</param>
     public static string? SaveIdentity(string? folder = null) => SaveIdentity(ReadFromAgent(), folder ?? Path.GetDirectoryName(AppConfig.MachineConfigPath)!);
 
     internal static string? SaveIdentity(NableAgentInfo read, string folder)
     {
-        if (!IsIdNumber(read.ApplianceId) || !IsIdNumber(read.CustomerId)) return null;
+        if (!IsIdNumber(read.ApplianceId)) return null;
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, SavedIdentityFileName);
-        File.WriteAllText(path, JsonSerializer.Serialize(new SavedIdentity(read.ApplianceId.Trim(), read.CustomerId.Trim()), SavedIdentityJson));
+        var customerId = IsIdNumber(read.CustomerId) ? read.CustomerId.Trim() : "";
+        File.WriteAllText(path, JsonSerializer.Serialize(new SavedIdentity(read.ApplianceId.Trim(), customerId), SavedIdentityJson));
         return path;
     }
 

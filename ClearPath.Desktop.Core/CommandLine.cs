@@ -107,8 +107,8 @@ public static partial class CommandLine
         {
             var written = NableAgent.SaveIdentity(Path.GetDirectoryName(Path.GetFullPath(configurationFile)));
             Console.WriteLine(written is null
-                ? "The N-able agent gave no appliance and customer number here."
-                : $"Saved the N-able agent's appliance and customer number in {written}");
+                ? "The N-able agent gave no appliance number here."
+                : $"Saved the N-able agent's appliance number in {written}");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

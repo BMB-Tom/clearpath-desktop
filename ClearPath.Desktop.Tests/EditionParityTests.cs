@@ -117,6 +117,7 @@ public sealed partial class EditionParityTests
             ("App.xaml.cs", "session.RunItemAsync("), ("App.axaml.cs", "session.RunItemAsync("),
             ("App.xaml.cs", "AppSession.TrayMenu"), ("App.axaml.cs", "AppSession.TrayMenu"),
             ("App.xaml.cs", "StartActionAsync("), ("App.axaml.cs", "StartActionAsync("),
+            ("App.xaml.cs", "session.StartCheckIns()"), ("App.axaml.cs", "session.StartCheckIns()"),
             ("TicketWindow.xaml.cs", "TicketForm.Validate("), ("TicketWindow.axaml.cs", "TicketForm.Validate("),
             ("TicketWindow.xaml.cs", "TicketForm.BuildRequest("), ("TicketWindow.axaml.cs", "TicketForm.BuildRequest("),
             ("TicketWindow.xaml.cs", "TicketForm.Urgencies"), ("TicketWindow.axaml.cs", "TicketForm.Urgencies"),

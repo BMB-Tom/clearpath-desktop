@@ -159,11 +159,9 @@ public sealed class AgentEnrollmentTests : IDisposable
     [InlineData("", "250")]      // no agent, or its files cannot be read
     [InlineData("-1", "250")]    // an agent that has not registered yet
     [InlineData("0", "250")]
-    [InlineData("9001", "")]     // no customer number
-    [InlineData("9001", "abc")]
     [InlineData("90 01", "250")]
     [InlineData("12345678901", "250")]
-    public async Task An_agent_that_does_not_name_both_numbers_is_no_way_in(string applianceId, string customerId)
+    public async Task An_agent_without_an_appliance_number_is_no_way_in(string applianceId, string customerId)
     {
         var portal = new FakePortal(Recognizing);
         using var client = Client(portal, new NableAgentInfo(AgentStatus.Normal, applianceId, "rmm.example.com", customerId));
@@ -172,6 +170,24 @@ public sealed class AgentEnrollmentTests : IDisposable
         Assert.True(client.NeedsEnrollmentKey);
         Assert.False(await client.TryEnrollThroughAgentAsync(Cancel));
         Assert.Empty(portal.Requests);
+    }
+
+    [Theory]
+    [InlineData("-1")]   // what an agent set up with an activation key holds, as the first real computer showed
+    [InlineData("")]
+    [InlineData("abc")]
+    public async Task An_agent_that_holds_no_customer_number_sends_its_appliance_number_alone(string customerId)
+    {
+        var portal = new FakePortal(Recognizing);
+        using var client = Client(portal, new NableAgentInfo(AgentStatus.Normal, "9001", "rmm.example.com", customerId));
+
+        Assert.True(client.CanEnrollThroughAgent);
+        Assert.False(client.NeedsEnrollmentKey);
+        Assert.True(await client.TryEnrollThroughAgentAsync(Cancel));
+        // The portal asks the RMM server whose the appliance is; nothing is sent in the customer's place.
+        using var sent = System.Text.Json.JsonDocument.Parse(portal.Requests[0].Body);
+        Assert.Equal("9001", sent.RootElement.GetProperty("nable").GetProperty("applianceId").GetString());
+        Assert.False(sent.RootElement.GetProperty("nable").TryGetProperty("customerId", out _));
     }
 
     [Fact]
@@ -268,7 +284,15 @@ public sealed class AgentEnrollmentTests : IDisposable
         Assert.Null(NableAgent.SaveIdentity(new NableAgentInfo(AgentStatus.Normal, "-1", "", "250"), machine));
         Assert.Equal("""{"applianceId":"9001","customerId":"250"}""", File.ReadAllText(written!));
 
-        // No file, a damaged one, or one without two real numbers: nothing is made up.
+        // An agent that holds no customer number (-1) is saved with its appliance number alone, and read back so.
+        var keyed = folder.File("keyed");
+        var alone = NableAgent.SaveIdentity(new NableAgentInfo(AgentStatus.Normal, "9001", "", "-1"), keyed);
+        Assert.Equal("""{"applianceId":"9001","customerId":""}""", File.ReadAllText(alone!));
+        Assert.Equal(unreadable with { ApplianceId = "9001" }, NableAgent.WithSavedIdentity(unreadable, alone!));
+        using var keyless = Client(new FakePortal(Recognizing), NableAgent.WithSavedIdentity(unreadable, alone!));
+        Assert.True(keyless.CanEnrollThroughAgent);
+
+        // No file, a damaged one, or one without a real appliance number: nothing is made up.
         Assert.Equal(unreadable, NableAgent.WithSavedIdentity(unreadable, folder.File("nothing.json")));
         File.WriteAllText(written!, "not json");
         Assert.Equal(unreadable, NableAgent.WithSavedIdentity(unreadable, written!));

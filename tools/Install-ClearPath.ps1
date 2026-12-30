@@ -68,13 +68,70 @@ function Stop-WithMessage([string]$message, [int]$code) {
   exit $code
 }
 
-function Stop-Installed {
-  $running = Get-Process ClearPath -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) }
-  if ($running) {
-    $running | Stop-Process -Force
-    $running | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue
+# Where files that could not be deleted are moved to; see Clear-InstallDir. Beside the install folder, because a
+# file can only be renamed within its own drive.
+$aside = "$InstallDir.old"
+
+# The ClearPath processes that run from the install folder (or from what was moved aside), whoever they run as.
+# Asked of PowerShell and of Windows (CIM): each can see a path the other cannot.
+function Get-Installed {
+  $ids = @{}
+  foreach ($process in @(Get-Process ClearPath -ErrorAction SilentlyContinue)) {
+    $path = $null
+    try { $path = $process.Path } catch { }
+    # One whose path cannot be read is taken for the installed copy, except when testing in another folder.
+    if ($path) { if ($path.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase)) { $ids[[int]$process.Id] = $true } }
+    elseif (-not $testing) { $ids[[int]$process.Id] = $true }
   }
+  try {
+    foreach ($process in @(Get-CimInstance Win32_Process -Filter "Name = 'ClearPath.exe'" -ErrorAction Stop)) {
+      if ($process.ExecutablePath -and $process.ExecutablePath.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase)) { $ids[[int]$process.ProcessId] = $true }
+    }
+  }
+  catch { }
+  @($ids.Keys)
+}
+
+# Stops them, and looks again until none is left: one may be starting just as the others are stopped.
+function Stop-Installed {
+  for ($round = 0; $round -lt 8; $round++) {
+    $ids = @(Get-Installed)
+    if ($ids.Count -eq 0) { return }
+    foreach ($id in $ids) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+    Wait-Process -Id $ids -Timeout 10 -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 500
+  }
+  Write-Host "ClearPath is still running and could not be stopped (process $((Get-Installed) -join ', '))."
+}
+
+function Remove-Aside {
+  if (Test-Path -LiteralPath $aside) { Remove-Item -LiteralPath $aside -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue }
+}
+
+# Empties the install folder. Windows refuses to delete a program's file while anything still has it open: a
+# ClearPath that is only just gone, or a scanner reading it (seen on the first computers this was pushed to, 30
+# December 2026: two installs in four stopped here, half-way through deleting). So what will not go is tried again
+# for a few seconds, and after that moved aside, which Windows does allow for a file in use. The install then
+# always ends with a complete set of new files. What was moved aside is deleted at the end, or by the next install.
+function Clear-InstallDir {
+  if (-not (Test-Path -LiteralPath $InstallDir)) { return }
+  for ($round = 0; $round -lt 5; $round++) {
+    Get-ChildItem -LiteralPath $InstallDir -Force | Remove-Item -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+    if (-not (Get-ChildItem -LiteralPath $InstallDir -Force)) { return }
+    Start-Sleep -Seconds 2
+    Stop-Installed
+  }
+  $inUse = @(Get-ChildItem -LiteralPath $InstallDir -Force -Recurse | Where-Object { -not $_.PSIsContainer })
+  $to = Join-Path $aside ([Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Force $to | Out-Null
+  $number = 0
+  foreach ($file in $inUse) {
+    try { Move-Item -LiteralPath $file.FullName -Destination (Join-Path $to "$number-$($file.Name)") -Force }
+    catch { Stop-WithMessage "ClearPath's files are in use and could not be replaced ($($file.Name): $($_.Exception.Message)). Restart the computer and install again." 6 }
+    $number++
+  }
+  Get-ChildItem -LiteralPath $InstallDir -Force | Remove-Item -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+  Write-Host "$number files were still in use and were moved aside ($aside)."
 }
 
 # Lists ClearPath among the installed apps, with an Uninstall that runs this script's -Uninstall. The Windows
@@ -107,6 +164,42 @@ function Register-InstalledApp {
   Set-ItemProperty $key -Name NoRepair -Value 1 -Type DWord
 }
 
+# The N-able agent's appliance and customer number, which ClearPath sends to the portal to be recognized without a
+# key. The agent keeps its files from ordinary users, so they are copied for the program while this runs with full
+# rights. The program does that itself when it saves its settings; this does the same reading where the program did
+# not, and says what it found, because the RMM's output is all anyone sees of an install that nobody watched.
+function Save-AgentNumbers {
+  $saved = Join-Path $configDir 'nable-agent.json'
+  # Saved by the program, which has said so: nothing to add. The RMM keeps only the first lines of all this.
+  if (Test-Path $saved) { return }
+  $folders = @()
+  $service = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Windows Agent Service' -ErrorAction SilentlyContinue
+  if ($service -and $service.ImagePath -match '^"?([^"]+\.exe)') { $folders += Split-Path (Split-Path $Matches[1]) }
+  $folders += Join-Path ${env:ProgramFiles(x86)} 'N-able Technologies\Windows Agent'
+  $file = $folders | ForEach-Object { Join-Path $_ 'config\ApplianceConfig.xml' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $file) { Write-Host "The N-able agent's ApplianceConfig.xml was not found in: $($folders -join '; ')"; return }
+  try { $xml = New-Object System.Xml.XmlDocument; $xml.Load($file) }
+  catch { Write-Host "The N-able agent's file $file could not be read: $($_.Exception.Message)"; return }
+  $elements = @($xml.SelectNodes('//*'))
+  $read = { param($name) "$(($elements | Where-Object { $_.LocalName -ieq $name } | Select-Object -First 1).InnerText)".Trim() }
+  $appliance = & $read 'ApplianceID'
+  $customer = & $read 'CustomerID'
+  $isNumber = { param($value) $value -match '^\d{1,10}$' -and $value -notmatch '^0+$' }
+  # The appliance number is what counts. An agent set up with an activation key holds -1 for its customer: that is
+  # left empty, and the portal asks the RMM server whose the appliance is.
+  if (& $isNumber $appliance) {
+    if (-not (& $isNumber $customer)) { $customer = '' }
+    New-Item -ItemType Directory -Force $configDir | Out-Null
+    [IO.File]::WriteAllText($saved, "{`"applianceId`":`"$appliance`",`"customerId`":`"$customer`"}")
+    Write-Host "Saved the N-able agent's numbers for ClearPath (read by this script; the program had not)."
+    return
+  }
+  # Shapes, not values: 9 for a digit and a for a letter, so it shows whether a number is there at all.
+  $shape = { param($value) if ($value) { ($value.Substring(0, [Math]::Min(24, $value.Length)) -replace '\d', '9' -replace '[A-Za-z]', 'a') + " ($($value.Length) characters)" } else { 'absent' } }
+  Write-Host "The N-able agent's file $file holds no usable numbers. ApplianceID: $(& $shape $appliance). CustomerID: $(& $shape $customer)."
+  Write-Host "It holds: $((@($elements | ForEach-Object { $_.LocalName } | Select-Object -Unique | Select-Object -First 40)) -join ', ')"
+}
+
 # A person at the keyboard can be asked things. The RMM (and anything started with -NonInteractive) cannot.
 $personPresent = [Environment]::UserInteractive -and -not ([Environment]::GetCommandLineArgs() -match '^-NonI')
 
@@ -131,6 +224,7 @@ if (-not $testing) {
       2 { [Console]::Error.WriteLine('No usable enrollment key was given.') }
       3 { [Console]::Error.WriteLine('The ClearPath package could not be fetched or is incomplete.') }
       4 { [Console]::Error.WriteLine('The enrollment key could not be saved.') }
+      6 { [Console]::Error.WriteLine('ClearPath''s files are in use. Restart the computer and install again.') }
       default { [Console]::Error.WriteLine("It did not finish (exit code $($elevated.ExitCode)).") }
     }
     exit $elevated.ExitCode
@@ -147,7 +241,10 @@ if ($Uninstall) {
   }
   # Started from Settings, this script is the copy inside that folder: leave the folder before removing it.
   Set-Location $env:SystemRoot
-  if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force -Confirm:$false }
+  Clear-InstallDir
+  if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue }
+  Remove-Aside
+  if (Test-Path -LiteralPath $aside) { Write-Host "Some files were still in use. They are in $aside and can be deleted after a restart." }
   Write-Host 'ClearPath was removed.'
   exit 0
 }
@@ -206,16 +303,25 @@ try {
   # --- Install ---
 
   Stop-Installed
+  Remove-Aside
   New-Item -ItemType Directory -Force $InstallDir | Out-Null
-  Get-ChildItem -LiteralPath $InstallDir -Force | Remove-Item -Recurse -Force -Confirm:$false
+  Clear-InstallDir
   Copy-Item (Join-Path $package '*') $InstallDir -Recurse -Force
 
   # The program writes its own configuration, so the menu and branding shipped in the package are kept.
   $arguments = @('--set-enrollment-key', $EnrollmentKey, '--server-url', $ServerUrl, '--out', "`"$config`"")
   # Without a key only the portal's address is saved.
   if (-not $EnrollmentKey) { $arguments = @('--set-server-url', $ServerUrl, '--out', "`"$config`"") }
-  $saved = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+  # What the program says about that step is passed on: it names the files it wrote, never the key.
+  $said = Join-Path ([IO.Path]::GetTempPath()) "clearpath-install-$PID.txt"
+  $saved = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $said
+  if (Test-Path -LiteralPath $said) {
+    Get-Content -LiteralPath $said | Where-Object { $_ } | ForEach-Object { Write-Host "ClearPath.exe: $_" }
+    Remove-Item -LiteralPath $said -Force -Confirm:$false -ErrorAction SilentlyContinue
+  }
   if ($saved.ExitCode -ne 0) { Stop-WithMessage "The enrollment key could not be saved (ClearPath.exe exited with $($saved.ExitCode))." 4 }
+  # Never a reason to fail an install: without the numbers ClearPath asks for an enrollment key, as it always could.
+  if (-not $EnrollmentKey) { try { Save-AgentNumbers } catch { Write-Host "The N-able agent's numbers could not be saved: $($_.Exception.Message)" } }
 
   if (-not $testing) {
     Set-ItemProperty $runKey -Name ClearPath -Value "`"$exe`""
@@ -233,8 +339,9 @@ try {
 finally {
   if (Test-Path $work) { Remove-Item $work -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue }
 }
+Remove-Aside
 
-Write-Host "ClearPath is installed in $InstallDir"
+Write-Host "ClearPath $("$((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion)".Split('+')[0]) is installed in $InstallDir"
 if ($NoLaunch) {
   Write-Host 'It starts for each person the next time they sign in.'
 }

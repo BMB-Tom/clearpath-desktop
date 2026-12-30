@@ -181,7 +181,63 @@ public sealed class AppSession : IDisposable
         if (value == Status) return false;
         Status = value;
         Log.Info($"N-able agent status: {Status}");
+        // The portal is told now rather than at the next regular check-in.
+        if (checkInNow.CurrentCount == 0) checkInNow.Release();
         return true;
+    }
+
+    // ---------- Check-ins ----------
+
+    /// <summary>How long after starting the portal is first told that ClearPath is running here, and how often after that.</summary>
+    public static TimeSpan FirstCheckIn { get; } = TimeSpan.FromSeconds(30);
+    public static TimeSpan CheckInInterval { get; } = TimeSpan.FromMinutes(30);
+
+    private readonly SemaphoreSlim checkInNow = new(0, 1);
+
+    /// <summary>For the tests: the waits to use instead of the real ones.</summary>
+    internal (TimeSpan First, TimeSpan Interval)? CheckInTimes { get; set; }
+
+    /// <summary>
+    /// Starts telling the portal, every half hour and whenever the N-able agent's state changes, that ClearPath is
+    /// running here and how the agent is doing. That is what BMB's staff see on the portal's Devices page. Each
+    /// computer waits a little differently, so an office full of them does not check in at the same moment.
+    /// </summary>
+    public void StartCheckIns()
+    {
+        var cancellation = updateChecks.Token;
+        var (first, interval) = CheckInTimes ?? (FirstCheckIn + TimeSpan.FromSeconds(Random.Shared.Next(0, 30)), CheckInInterval);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(first, cancellation);
+                while (true)
+                {
+                    // A change of state noted before this check-in is carried by it.
+                    checkInNow.Wait(0, cancellation);
+                    await CheckInAsync(cancellation);
+                    var wait = CheckInTimes is null ? interval + TimeSpan.FromSeconds(Random.Shared.Next(0, 300)) : interval;
+                    await checkInNow.WaitAsync(wait, cancellation);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // the app is closing
+            }
+        }, cancellation);
+    }
+
+    /// <summary>Checks in once. Returns whether the portal took it. It never throws for a portal that is away or says no.</summary>
+    public async Task<bool> CheckInAsync(CancellationToken cancellation = default)
+    {
+        try
+        {
+            return await Client.CheckInAsync(Config.MonitorNableAgent ? Status : null, cancellation);
+        }
+        catch (Exception exception) when (exception is ClearPathException or IOException or InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The icon's hover text and, when the configuration names one, its icon file for the current state.</summary>

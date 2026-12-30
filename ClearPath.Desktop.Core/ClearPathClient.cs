@@ -123,9 +123,11 @@ public sealed class ClearPathClient : IDisposable
     private AgentIdentity? ReadAgentIdentity()
     {
         var info = agent.Value;
-        // An agent that has not registered yet holds -1; nothing but a positive whole number is passed on.
-        return NableAgent.IsIdNumber(info.ApplianceId) && NableAgent.IsIdNumber(info.CustomerId)
-            ? new AgentIdentity(info.ApplianceId.Trim(), info.CustomerId.Trim())
+        // An agent that has not registered yet holds -1 for its appliance number: that is no way in. One set up with
+        // an activation key holds -1 for its customer: the customer number is then left out, and the portal asks the
+        // RMM server whose the appliance is. Nothing but a positive whole number is ever passed on.
+        return NableAgent.IsIdNumber(info.ApplianceId)
+            ? new AgentIdentity(info.ApplianceId.Trim(), NableAgent.IsIdNumber(info.CustomerId) ? info.CustomerId.Trim() : null)
             : null;
     }
 
@@ -157,6 +159,48 @@ public sealed class ClearPathClient : IDisposable
         var body = await response.Content.ReadFromJsonAsync<ConfigResponse>(Json, cancellation);
         return new PortalInfo(body?.Company?.Name ?? "", body?.PortalUrl ?? config.ServerUrl);
     }
+
+    /// <summary>A check-in is small and can wait for the next one: it is given up on sooner than a person's request.</summary>
+    private static readonly TimeSpan CheckInTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Tells the portal that ClearPath is running here, in which version, and how the computer's N-able agent is doing
+    /// (null where the agent is not watched). It runs in the background, so it never asks anyone anything and never
+    /// fails loudly: a computer this user has not enrolled is only enrolled here the way it is at start, through its
+    /// agent, and a token the portal no longer takes is left for the next thing the person does. Returns true when the
+    /// portal took the check-in.
+    /// </summary>
+    public async Task<bool> CheckInAsync(AgentStatus? agentStatus, CancellationToken cancellation = default)
+    {
+        if (config.ApiBaseUri() is not { } baseUri) return false;
+        if (tokens.Read(config.ServerUrl) is null) await TryEnrollThroughAgentAsync(cancellation);
+        if (tokens.Read(config.ServerUrl) is not { } token) return false;
+
+        var info = describeComputer();
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, "agent/checkin"));
+        request.Headers.Add("x-clearpath-device", token);
+        request.Content = JsonBody(new CheckInRequest(AgentState(agentStatus), info.AppVersion, info.OsVersion));
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            limit.CancelAfter(CheckInTimeout);
+            using var response = await http.SendAsync(request, limit.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellation.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The agent's state in the portal's words. Unknown is a computer without an agent, or one that cannot be read.</summary>
+    internal static string? AgentState(AgentStatus? status) => status switch
+    {
+        AgentStatus.Normal => "running",
+        AgentStatus.Failed => "stopped",
+        AgentStatus.Unknown => "none",
+        _ => null,
+    };
 
     public async Task<TicketResult> SubmitTicketAsync(TicketRequest ticket, CancellationToken cancellation = default)
     {
@@ -223,7 +267,7 @@ public sealed class ClearPathClient : IDisposable
         {
             if (!replaceToken && tokens.Read(config.ServerUrl) is { } existing) return existing; // another call enrolled while we waited
             var key = config.EnrollmentKey.Trim();
-            // Without a key the agent's two numbers are sent instead; with one they are left out.
+            // Without a key the agent's numbers are sent instead; with one they are left out.
             var identity = key.Length == 0 && !agentRefused ? ReadAgentIdentity() : null;
             if (key.Length == 0 && identity is null)
                 throw new ClearPathException(NotSetUp);
@@ -315,8 +359,9 @@ public sealed class ClearPathClient : IDisposable
     private const string NotSetUp = "ClearPath is not set up on this computer yet. Contact your IT support.";
 
     private sealed record EnrolRequest(string? EnrollmentKey, string MachineId, string ComputerName, string WindowsUser, string OsVersion, string AppVersion, AgentIdentity? Nable);
-    /// <summary>What the N-able agent's own configuration says: its appliance number and its customer's number.</summary>
-    private sealed record AgentIdentity(string ApplianceId, string CustomerId);
+    /// <summary>What the N-able agent's own configuration says: its appliance number and, when it holds one, its customer's number.</summary>
+    private sealed record AgentIdentity(string ApplianceId, string? CustomerId);
+    private sealed record CheckInRequest(string? NableAgent, string AppVersion, string OsVersion);
     private sealed record EnrolResponse(string? DeviceToken, CompanyName? Company);
     private sealed record AttachResponse(string? Status);
     private sealed record ConfigResponse(CompanyName? Company, string? PortalUrl);

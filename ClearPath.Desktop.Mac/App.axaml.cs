@@ -69,6 +69,7 @@ public partial class App : Application, IAppShell
 
         session.UpdateFound += update => Dispatcher.UIThread.Post(() => OnUpdateFound(update));
         session.StartUpdateChecks();
+        session.StartCheckIns();
 
         if (session.ConfigUnreadable) Alerts.Error("ClearPath", AppSession.ConfigUnreadableText);
 

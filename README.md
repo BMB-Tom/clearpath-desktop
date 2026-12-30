@@ -93,10 +93,22 @@ agent's appliance and customer numbers to the portal with the computer's name. T
 file from ordinary users (on Windows only administrators and the system account may read it), and the app runs as
 the person at the desk. So from 0.3.1 every install, which runs with those rights, copies the two numbers to
 `nable-agent.json` beside the machine-wide `clearpath.json`, and the app reads them there when it cannot read the
-agent's own file. Run the install again after the agent has been reinstalled. The portal decides, by asking the RMM server itself, whether that computer belongs to one of its
+agent's own file. Run the install again after the agent has been reinstalled. An agent set up with an activation
+key holds no customer number: from 0.3.2 the appliance number is then sent alone, and the portal accepts it only
+from a computer whose name the RMM server has for that appliance. The portal decides, by asking the RMM server itself, whether that computer belongs to one of its
 companies. The app holds no address or sign-in for the RMM server. A computer the portal does not recognize asks for
 an enrollment key in the usual window. On macOS this is untested, and the name of the customer setting in the
 agent's file is a guess.
+
+## Checking in
+
+From 0.3.3 the app tells the portal that it is running: about half a minute after it starts, every half hour, and
+at once when the state of the computer's N-able agent changes. It sends its version, the system's version and one
+word for the agent (`running`, `stopped`, or `none` where there is no agent or it cannot be read), with the token the
+computer was given when it enrolled. Nothing else goes with it. The support team sees from this which computers
+have a working ClearPath and where the agent has stopped. With `"monitorNableAgent": false` nothing is said of the
+agent. A check-in never asks the person anything and never enrolls a computer with its key; one that fails is tried
+again at the next. `AppSession.StartCheckIns` holds it for both editions. On macOS this is untested.
 
 ## Updates
 

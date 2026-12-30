@@ -124,6 +124,37 @@ public sealed class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void The_install_script_reports_what_the_program_said_and_saves_the_agents_numbers_where_the_program_did_not()
+    {
+        // An install pushed by the RMM is watched by nobody: its output is all there is to go by afterwards.
+        var script = File.ReadAllText(Path.Combine(Desktop, "tools", "Install-ClearPath.ps1"));
+
+        Assert.Contains("-RedirectStandardOutput $said", script);
+        Assert.Contains("Write-Host \"ClearPath.exe: $_\"", script);
+        // The same file, in the same place and form, as NableAgent.SaveIdentity writes.
+        Assert.Contains($"$saved = Join-Path $configDir '{NableAgent.SavedIdentityFileName}'", script);
+        Assert.Contains("\"{`\"applianceId`\":`\"$appliance`\",`\"customerId`\":`\"$customer`\"}\"", script);
+        Assert.Contains("if (-not $EnrollmentKey) { try { Save-AgentNumbers }", script);
+    }
+
+    [Fact]
+    public void The_install_script_never_stops_half_way_because_a_file_is_in_use()
+    {
+        // Windows will not delete a program's file that is still open. The script used to delete first and copy
+        // after, and stopped at the first such file with half the program gone.
+        var script = File.ReadAllText(Path.Combine(Desktop, "tools", "Install-ClearPath.ps1"));
+
+        // Everything running from the folder is stopped, however its path has to be found, until none is left.
+        Assert.Contains("Get-CimInstance Win32_Process -Filter \"Name = 'ClearPath.exe'\"", script);
+        Assert.Contains("for ($round = 0; $round -lt 8; $round++)", script);
+        // What cannot be deleted is tried again, then moved aside (allowed for a file in use), never left in the way.
+        Assert.Contains("$aside = \"$InstallDir.old\"", script);
+        Assert.Contains("Move-Item -LiteralPath $file.FullName -Destination (Join-Path $to \"$number-$($file.Name)\") -Force", script);
+        Assert.DoesNotContain("Get-ChildItem -LiteralPath $InstallDir -Force | Remove-Item -Recurse -Force -Confirm:$false\r\n  Copy-Item", script);
+        Assert.Contains("  Clear-InstallDir\r\n  Copy-Item (Join-Path $package '*') $InstallDir -Recurse -Force", script);
+    }
+
+    [Fact]
     public void Every_way_of_installing_starts_ClearPath_for_whoever_is_signed_in()
     {
         // None of them runs as the person at the desk (an administrator, or the system account from the RMM), so
